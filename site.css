@@ -39,6 +39,7 @@ h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left
 .file.missing b::before { content: "+ "; color: var(--muted); }
 .file.required { color: var(--orange); }
 .file span { color: var(--muted); white-space: nowrap; }
+.file a.download { color: var(--blue); text-decoration: none; font-weight: 700; margin-left: 6px; }
 .hint { color: var(--muted); font-size: 14px; margin: 10px 0 14px; }
 #inputs.dragging { outline: 2px dashed var(--blue); outline-offset: -6px; }
 

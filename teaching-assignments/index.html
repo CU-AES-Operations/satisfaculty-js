@@ -91,7 +91,13 @@
     function showTables(tables = {}) {
         $("tables").replaceChildren(...TABLES.map(([name, required]) => {
             const rows = tables[name];
-            if (rows) return el("div", { className: "file" }, el("b", {}, name), el("span", {}, `${rows.length} rows`));
+            if (rows) {
+                // The table as it was read (or converted), in the standard format, to download as a csv file.
+                const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows)) + "\n";
+                const link = el("a", { className: "download", title: `Download ${name}.csv`, download: `${name}.csv`,
+                    href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })) }, "⤓");
+                return el("div", { className: "file" }, el("b", {}, name), el("span", {}, `${rows.length} rows `, link));
+            }
             return el("div", { className: "file missing" + (required ? " required" : "") },
                 el("b", {}, name), el("span", {}, required ? "required" : "optional"));
         }));
