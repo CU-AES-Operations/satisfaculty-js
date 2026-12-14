@@ -21,3 +21,11 @@ test("the web pages take their versions from package.json", () => {
         assert.doesNotMatch(page, /cdn\.jsdelivr\.net\/npm\/[a-z-]+@\d/, `${name}/index.html must not name a version itself`);
     }
 });
+
+test("every page shows the site version, and the deploy publishes it", () => {
+    for (const page of ["index.html", "teaching-assignments/index.html", "course-scheduling/index.html", "schedule-visualization/index.html"]) {
+        assert.ok(readFileSync(page, "utf8").includes('version.js"></script>'), page);
+    }
+    const deploy = readFileSync(".github/workflows/deploy.yml", "utf8");
+    assert.ok(deploy.includes(" version.js ") && deploy.includes("> _site/version.txt"));
+});

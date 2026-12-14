@@ -183,5 +183,6 @@
     const urls = new URLSearchParams(location.search).get("data")?.split(",") ?? [];
     if (urls.length) loadInputs(await Promise.all(urls.map(async (u) => ({ name: u, bytes: await (await fetch(u)).arrayBuffer() }))));
 </script>
+<script type="module" src="../version.js"></script>
 </body>
 </html>

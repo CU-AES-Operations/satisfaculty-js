@@ -39,6 +39,8 @@ files -> src/inputs.js -> data -> src/assignment.js + rules/assignment.js -> src
 - `teaching-assignments/index.html` — the teaching-assignments page: layout and a short script that calls the
   modules above.
 - `index.html`, `site.css` — the front page linking the three sections, and the styles every page shares.
+- `version.js` — puts the deployed commit's date and id at the bottom of every page. The deploy workflow
+  writes them to `version.txt`; a local copy shows "local copy".
 - `course-scheduling/index.html` — a placeholder until scheduling is built.
 - `schedule-visualization/index.html` — draws a schedule file (csv or xlsx) as a room-by-time grid per day,
   with SVG and PNG downloads. It is self-contained and has no tests yet.

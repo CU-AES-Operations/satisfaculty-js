@@ -38,7 +38,9 @@ jobs:
       - uses: actions/checkout@v7
       # The site is these files as they are; there is no build step.
       # package.json is included because the pages read the library versions from it.
-      - run: mkdir _site && cp -r index.html site.css package.json teaching-assignments course-scheduling schedule-visualization src rules cu-aes examples _site/
+      - run: mkdir _site && cp -r index.html site.css version.js package.json teaching-assignments course-scheduling schedule-visualization src rules cu-aes examples _site/
+      # Shown at the bottom of every page (see version.js), to tell which commit is live.
+      - run: git log -1 --date=format:'%Y-%m-%d %H:%M' --format='%cd, commit %h' > _site/version.txt
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
