@@ -64,6 +64,8 @@ test("limits use words for the operator", () => {
 
 test("problems that make the inputs unusable are errors", () => {
     assert.throws(() => buildData({ faculty: tables().faculty, courses: tables().courses }), /Missing or empty table: preferences/);
+    assert.throws(() => buildData(tables({ faculty: [{ name: "Ann", "ugrad tc": 1, "max tc": 1 }] })), /The faculty table needs a "Min TC" column/);
+    assert.throws(() => buildData(tables({ faculty: [{ name: "Ann", "min tc": 1 }] })), /The faculty table needs a "Max TC" column/);
     assert.throws(() => buildData(tables({ limits: [{ type: "Offering", courses: "Fall A", operator: "<", limit: 1 }] })), /Operator must be/);
     assert.throws(() => buildData(tables({ limits: [{ type: "Other", courses: "Fall A", operator: "exactly", limit: 1 }] })), /Type must be/);
     assert.throws(() => buildData(tables({ limits: [{ type: "Offering", courses: "Fall Z", operator: "exactly", limit: 1 }] })), /unknown course "Fall Z"/);

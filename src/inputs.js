@@ -81,6 +81,9 @@ export function buildData(tables) {
         };
     });
 
+    for (const column of ["Min TC", "Max TC"]) {
+        if (!(column.toLowerCase() in tables.faculty[0])) throw new Error(`The faculty table needs a "${column}" column`);
+    }
     const faculty = tables.faculty.filter((row) => text(row, "name")).map((row) => {
         const name = text(row, "name");
         return {

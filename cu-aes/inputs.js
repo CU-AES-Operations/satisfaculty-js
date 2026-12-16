@@ -1,16 +1,17 @@
 // CU Boulder Aerospace only: read the files the staff currently keep and convert them
 // to the standard tables (see ../src/inputs.js, which documents the preferred format).
-// Nothing outside this folder depends on the details here.
+// Nothing outside this folder depends on the details here. It is used only when asked for
+// (the "Parse CU AES survey" box on the page); otherwise the standard reader reads the files as they are.
 //
-// The staff files, recognized by their column headings (file names do not matter):
+// The staff files, recognized by their column headings (file names do not matter).
+// Each may be a file of its own or a tab in a workbook:
 //   Qualtrics survey export   ResponseId, Q Name, Q Sabbatical/DTL, preference and tie questions
 //   faculty list              Name, uGrad TC, Grad TC, Total TC, NOTES
 //   courses                   Course, Min TC, Max TC, TC Per Split, Max TC per Faculty, Notes
 //   forcings                  Faculty, Course, Sections, Notes
 //   bannings (optional)       Faculty, Course
 //   limits                    Type, Courses, Operator, Limit   (standard format; may have no rows)
-//   preferences (optional)    Faculty, Course, Rank   (standard format; replaces the survey's rankings, and
-//                             the survey may then be left out)
+//   preferences (optional)    Faculty, Course, Rank   (standard format; replaces the survey's rankings)
 //   assignments (optional)    Course, Faculty, Sections, TC, Rank, Lock   (a previous result; standard format)
 
 // Survey columns holding preference #1..#8, and the "equally happy with #k and #k+1" boxes.
@@ -19,19 +20,22 @@ const TIE_COLUMNS = ["q12", "q23", "q34", "q45", "q31", "q84", "q32"];  // TIE_C
 
 const text = (value) => String(value ?? "").trim();
 
-// The first sheet: { columns, rows }, with column names lower-cased and trimmed ("Q34 " -> "q34").
-function sheetOf(XLSX, file) {
+// Every tab of a file: [{ label, columns, rows }], with column names lower-cased and trimmed ("Q34 " -> "q34").
+// The label is the tab name when the workbook has several tabs, otherwise the file name.
+function sheetsOf(XLSX, file) {
     // Decode csv as UTF-8 ourselves so that accented names survive.
     const isCsv = file.name.toLowerCase().endsWith(".csv");
     const workbook = isCsv
         ? XLSX.read(new TextDecoder().decode(file.bytes), { type: "string", raw: true })
         : XLSX.read(file.bytes, { type: "array" });
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
     const clean = (name) => String(name).trim().toLowerCase();
-    const columns = (XLSX.utils.sheet_to_json(sheet, { header: 1 })[0] ?? []).map(clean);  // known even when there are no rows
-    const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" })
-        .map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [clean(key), value])));
-    return { columns, rows };
+    return workbook.SheetNames.map((sheetName) => {
+        const sheet = workbook.Sheets[sheetName];
+        const columns = (XLSX.utils.sheet_to_json(sheet, { header: 1 })[0] ?? []).map(clean);  // known even when there are no rows
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" })
+            .map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [clean(key), value])));
+        return { label: workbook.SheetNames.length > 1 ? sheetName : file.name, columns, rows };
+    });
 }
 
 // "11/19/2026 07:05" -> a number that sorts by time.
@@ -61,13 +65,11 @@ function courseMatcher(courseNames) {
     };
 }
 
-// files: [{ name, bytes }]. Returns null if these are not the CU AES staff files,
-// otherwise { tables, warnings } with tables in the standard format.
+// files: [{ name, bytes }]. Returns { tables, warnings } with tables in the standard format.
 export function readCuAesTables(XLSX, files) {
     const found = {};
-    const fileOf = {};  // which file each table came from
-    for (const file of files) {
-        const { columns, rows } = sheetOf(XLSX, file);
+    const fileOf = {};  // which file (or tab) each table came from
+    for (const { label, columns, rows } of files.flatMap((file) => sheetsOf(XLSX, file))) {
         const has = (...needed) => needed.every((column) => columns.includes(column));
         let table = null;
         if (has("responseid", "q name")) table = "survey";
@@ -80,14 +82,10 @@ export function readCuAesTables(XLSX, files) {
         else if (has("type", "courses", "operator", "limit")) table = "limits";
         if (!table) continue;
         found[table] = table === "survey" ? rows.slice(2) : rows;  // the survey has two extra heading rows
-        fileOf[table] = file.name;
+        fileOf[table] = label;
     }
-    if (!found.survey && !found.faculty) return null;
-    for (const needed of ["faculty", "courses"]) {
+    for (const needed of ["survey", "faculty", "courses"]) {
         if (!found[needed]) throw new Error(`CU AES files: could not find the ${needed} file among the files chosen`);
-    }
-    if (!found.survey && !found.preferences) {
-        throw new Error("CU AES files: could not find the survey file or a preferences file among the files chosen");
     }
     if (!found.limits) {
         throw new Error("CU AES files: no limits file among the files chosen. Add a file with the columns Type, Courses, " +
@@ -112,7 +110,7 @@ export function readCuAesTables(XLSX, files) {
 
     // Survey: keep each person's most recent response.
     const latest = new Map();
-    for (const response of found.survey ?? []) {
+    for (const response of found.survey) {
         const name = text(response["q name"]);
         if (!name) continue;
         if (!facultyByName.has(name)) {
@@ -125,7 +123,7 @@ export function readCuAesTables(XLSX, files) {
 
     // A preferences file, when there is one, replaces the survey's rankings.
     const preferences = [];
-    for (const person of found.survey ? faculty : []) {
+    for (const person of faculty) {
         const response = latest.get(person.name);
         if (!response) {
             if (!found.preferences) warnings.push(`survey: no response from ${person.name} (every course counts as unranked)`);
@@ -158,10 +156,7 @@ export function readCuAesTables(XLSX, files) {
         });
     }
 
-    if (found.survey && found.preferences) warnings.push(`rankings are taken from "${fileOf.preferences}"; the survey's rankings are ignored`);
-    if (!found.survey && !hasUnavailable) {
-        warnings.push('no survey and no "Unavailable" column in the faculty file: everyone counts as available both semesters');
-    }
+    if (found.preferences) warnings.push(`rankings are taken from "${fileOf.preferences}"; the survey's rankings are ignored`);
 
     // A table that was not provided stays undefined, so the page shows it as missing.
     const withCourse = (rows) => rows?.map((row) => ({ ...row, course: matchCourse(text(row.course)) ?? text(row.course) }));
@@ -175,7 +170,7 @@ export function readCuAesTables(XLSX, files) {
     if (!found.preferences) recommend('provide a "preferences" table with columns Faculty, Course, Rank; for now ranks are worked out from the raw survey export, keeping each person\'s latest response');
     if (found.forced && !named("forced", "forced")) recommend(`rename "${fileOf.forced}" to "forced"`);
     if (found.banned && !named("banned", "banned")) recommend(`rename "${fileOf.banned}" to "banned"`);
-    recommend("keep all of these as tabs in one workbook");
+    if (files.length > 1) recommend("keep all of these as tabs in one workbook");
 
     return {
         tables: { faculty, courses: found.courses, preferences: withCourse(found.preferences) ?? preferences, forced: withCourse(found.forced), banned: withCourse(found.banned), limits: found.limits,

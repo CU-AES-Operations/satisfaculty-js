@@ -2,7 +2,6 @@
 // These live in this folder so that removing cu-aes/ removes them too.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import loadHighs from "highs";
 import { readCuAesTables } from "./inputs.js";
@@ -62,12 +61,6 @@ const limits = csv("limits.csv", [["Type", "Courses", "Operator", "Limit"], ["Of
 const read = (...files) => readCuAesTables(XLSX, files);
 const all = read(survey, faculty, courses, forcings, limits);
 
-test("files in the standard format are left to the standard reader", () => {
-    const dir = "examples/anonymized-ay26-27/";
-    const standard = readdirSync(dir).filter((name) => name.endsWith(".csv")).map((name) => ({ name, bytes: readFileSync(dir + name) }));
-    assert.equal(read(...standard), null);
-});
-
 test("uGrad TC is both the minimum and the maximum", () => {
     assert.deepEqual(all.tables.faculty.map((f) => [f.name, f["min tc"], f["max tc"]]), [["ADAMS, ANN", "1", "1"], ["BAKER, BOB", "2", "2"], ["CRUMB, CY", "1", "1"]]);
 });
@@ -121,7 +114,7 @@ test("a previous result is passed through as assignments, not taken for the forc
     assert.equal(all.tables.assignments, undefined);
 });
 
-test("a preferences file replaces the survey's rankings, and the survey may be left out", () => {
+test("a preferences file replaces the survey's rankings", () => {
     const preferences = csv("preferences.csv", [["Faculty", "Course", "Rank"], ["ADAMS, ANN", "Spring - ASEN 2000: Beta", 1], ["CRUMB, CY", "Fall - ASEN 3000: Gamma (75 cap)", 2]]);
     const expected = [{ faculty: "ADAMS, ANN", course: "Spring - ASEN 2000: Beta", rank: "1" }, { faculty: "CRUMB, CY", course: "Fall - ASEN 3000 Gamma", rank: "2" }];
 
@@ -131,11 +124,6 @@ test("a preferences file replaces the survey's rankings, and the survey may be l
     assert.equal(both.tables.faculty[0].unavailable, "Spring");     // still read from the survey
     assert.ok(both.warnings.some((w) => w.includes("survey's rankings are ignored")));
     assert.ok(!both.warnings.some((w) => w.includes("no response from") || w.includes('"preferences" table')));
-
-    const alone = read(faculty, courses, limits, preferences);
-    assert.deepEqual(alone.tables.preferences, expected);
-    assert.equal(alone.tables.faculty[0].unavailable, "");
-    assert.ok(alone.warnings.some((w) => w.includes("everyone counts as available")));
 });
 
 test("an Unavailable column in the faculty file is used instead of the survey", () => {
@@ -160,8 +148,28 @@ test("recommendations point toward the standard format", () => {
 
 test("a missing file is an error", () => {
     assert.throws(() => read(survey, faculty, limits), /could not find the courses file/);
-    assert.throws(() => read(faculty, courses, limits), /could not find the survey file or a preferences file/);
+    assert.throws(() => read(faculty, courses, limits), /could not find the survey file/);
+    const preferences = csv("preferences.csv", [["Faculty", "Course", "Rank"], ["ADAMS, ANN", "Spring - ASEN 2000: Beta", 1]]);
+    assert.throws(() => read(faculty, courses, limits, preferences), /could not find the survey file/);  // even with preferences
     assert.throws(() => read(survey, faculty, courses, forcings), /no limits file among the files chosen/);
+});
+
+test("the staff tables may be tabs in one workbook", () => {
+    const workbook = XLSX.utils.book_new();
+    const tab = (name, rows) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), name);
+    tab("faculty", [["Name", "uGrad TC", "Unavailable"], ["ADAMS, ANN", 1, "Fall"], ["BAKER, BOB", 1, ""]]);
+    tab("courses", [["Course", "Min TC", "Max TC", "TC Per Split", "Max TC per Faculty"], ["Fall - ASEN 1000: Alpha", 1, 1, 1, 1], ["Spring - ASEN 2000: Beta", 1, 1, 1, 1]]);
+    tab("survey", [SURVEY_COLUMNS, SURVEY_COLUMNS, SURVEY_COLUMNS, response({ "Q Name": "BAKER, BOB", "Q1 _1": "Fall - ASEN 1000: Alpha (180 cap)" })]);
+    tab("forced", [["Faculty", "Course", "Sections"], ["ADAMS, ANN", "Spring - ASEN 2000: Beta (30 cap)", 1]]);
+    tab("limits", [["Type", "Courses", "Operator", "Limit"]]);
+    const result = read({ name: "Full Files.xlsx", bytes: XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) });
+
+    assert.equal(result.tables.courses.length, 2);
+    assert.deepEqual(result.tables.preferences, [{ faculty: "BAKER, BOB", course: "Fall - ASEN 1000: Alpha", rank: 1 }]);
+    assert.equal(result.tables.forced[0].course, "Spring - ASEN 2000: Beta");
+    assert.deepEqual(result.tables.limits, []);
+    // Tabs already have the standard names and are already in one workbook: nothing to recommend about either.
+    assert.ok(!result.warnings.some((w) => /name the faculty|rename|one workbook/.test(w)), result.warnings.join("\n"));
 });
 
 test("the converted tables solve", async () => {

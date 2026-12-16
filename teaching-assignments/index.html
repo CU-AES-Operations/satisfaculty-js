@@ -33,6 +33,7 @@
                     <label class="button">Choose file(s)<input type="file" id="file" accept=".xlsx,.csv" multiple hidden></label>
                     <button class="primary" id="solve" disabled>Solve ▶</button>
                 </div>
+                <p class="hint"><label><input type="checkbox" id="survey"> Parse CU AES survey</label></p>
                 <ul id="warnings"></ul>
             </section>
             <section class="panel">
@@ -74,6 +75,7 @@
     const highsReady = loadHighs({ locateFile: (f) => cdn("highs") + "build/" + f });
     const TABLES = [["faculty", true], ["courses", true], ["preferences", true], ["forced", false], ["banned", false], ["limits", false], ["assignments", false]];
     let data = null;  // the inputs, once they have been read successfully
+    let chosen = null;  // the files last chosen, to read again when the survey box changes
 
     // Create an element: el("td", { className: "num" }, "text or child", ...)
     function el(tag, properties = {}, ...children) {
@@ -115,12 +117,13 @@
 
     // files: [{ name, bytes }]
     function loadInputs(files) {
+        chosen = files;
         data = null;
         $("solve").disabled = true;
         $("warnings").replaceChildren();
         clearResults();
         try {
-            const cuAes = readCuAesTables(XLSX, files);  // null unless these are the CU AES staff files
+            const cuAes = $("survey").checked ? readCuAesTables(XLSX, files) : null;  // convert the CU AES staff files first
             const tables = cuAes ? cuAes.tables : readTables(XLSX, files);
             showTables(tables);
             const built = buildData(tables);
@@ -178,6 +181,7 @@
 
     const readFiles = (fileList) => Promise.all([...fileList].map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() })));
     $("file").onchange = async () => loadInputs(await readFiles($("file").files));
+    $("survey").onchange = () => { if (chosen) loadInputs(chosen); };
     $("solve").onclick = solve;
 
     // Dropping files on the input panel works the same as choosing them.
