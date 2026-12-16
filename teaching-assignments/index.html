@@ -157,8 +157,17 @@
             show("assignments", table(
                 [{ title: "Course" }, { title: "Faculty" }, { title: "Sections", numeric: true }, { title: "TC", numeric: true }, { title: "Rank", numeric: true }],
                 rows.map((r) => [r.course, r.faculty, r.sections, r.tc.toFixed(2), r.rank])));
-            const csv = URL.createObjectURL(new Blob([toCSV(rows)], { type: "text/csv" }));
-            $("download").replaceChildren(el("a", { href: csv, download: "assignments.csv" }, "Download assignments.csv"));
+            // The same rows as a csv file and as an xlsx workbook (where TC is a number, not text).
+            const sheet = XLSX.utils.json_to_sheet(rows.map((r) => (
+                { Course: r.course, Faculty: r.faculty, Sections: r.sections, TC: Number(r.tc.toFixed(2)), Rank: r.rank })));
+            const book = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(book, sheet, "assignments");
+            const link = (name, content, type) =>
+                el("a", { href: URL.createObjectURL(new Blob([content], { type })), download: name }, name.split(".")[1]);
+            $("download").replaceChildren("Download: ",
+                link("assignments.csv", toCSV(rows), "text/csv"), " · ",
+                link("assignments.xlsx", XLSX.write(book, { type: "array", bookType: "xlsx" }),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
         } catch (error) {
             $("status").textContent = "Solve failed";
             $("warnings").append(el("li", {}, error.message));
