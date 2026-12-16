@@ -9,6 +9,8 @@
 //   forcings                  Faculty, Course, Sections, Notes
 //   bannings (optional)       Faculty, Course
 //   limits                    Type, Courses, Operator, Limit   (standard format; may have no rows)
+//   preferences (optional)    Faculty, Course, Rank   (standard format; replaces the survey's rankings, and
+//                             the survey may then be left out)
 //   assignments (optional)    Course, Faculty, Sections, TC, Rank, Lock   (a previous result; standard format)
 
 // Survey columns holding preference #1..#8, and the "equally happy with #k and #k+1" boxes.
@@ -73,6 +75,7 @@ export function readCuAesTables(XLSX, files) {
         else if (has("course", "tc per split")) table = "courses";
         else if (has("faculty", "course", "sections", "rank")) table = "assignments";  // a previous result
         else if (has("faculty", "course", "sections")) table = "forced";
+        else if (has("faculty", "course", "rank")) table = "preferences";
         else if (has("faculty", "course")) table = "banned";
         else if (has("type", "courses", "operator", "limit")) table = "limits";
         if (!table) continue;
@@ -80,8 +83,11 @@ export function readCuAesTables(XLSX, files) {
         fileOf[table] = file.name;
     }
     if (!found.survey && !found.faculty) return null;
-    for (const needed of ["survey", "faculty", "courses"]) {
+    for (const needed of ["faculty", "courses"]) {
         if (!found[needed]) throw new Error(`CU AES files: could not find the ${needed} file among the files chosen`);
+    }
+    if (!found.survey && !found.preferences) {
+        throw new Error("CU AES files: could not find the survey file or a preferences file among the files chosen");
     }
     if (!found.limits) {
         throw new Error("CU AES files: no limits file among the files chosen. Add a file with the columns Type, Courses, " +
@@ -90,12 +96,14 @@ export function readCuAesTables(XLSX, files) {
     const warnings = [];
 
     // Faculty: the undergraduate TC is both the minimum and the maximum, unless those columns exist.
+    // Unavailability comes from the faculty file's Unavailable column if it has one, otherwise from the survey.
     const hasMinMax = "min tc" in found.faculty[0] && "max tc" in found.faculty[0];
+    const hasUnavailable = "unavailable" in found.faculty[0];
     const faculty = found.faculty.filter((row) => text(row.name)).map((row) => ({
         name: text(row.name),
         "min tc": hasMinMax ? row["min tc"] : row["ugrad tc"],
         "max tc": hasMinMax ? row["max tc"] : row["ugrad tc"],
-        unavailable: "",
+        unavailable: text(row.unavailable),
     }));
     const facultyByName = new Map(faculty.map((person) => [person.name, person]));
 
@@ -104,7 +112,7 @@ export function readCuAesTables(XLSX, files) {
 
     // Survey: keep each person's most recent response.
     const latest = new Map();
-    for (const response of found.survey) {
+    for (const response of found.survey ?? []) {
         const name = text(response["q name"]);
         if (!name) continue;
         if (!facultyByName.has(name)) {
@@ -115,17 +123,18 @@ export function readCuAesTables(XLSX, files) {
         }
     }
 
+    // A preferences file, when there is one, replaces the survey's rankings.
     const preferences = [];
-    for (const person of faculty) {
+    for (const person of found.survey ? faculty : []) {
         const response = latest.get(person.name);
         if (!response) {
-            warnings.push(`survey: no response from ${person.name} (every course counts as unranked)`);
+            if (!found.preferences) warnings.push(`survey: no response from ${person.name} (every course counts as unranked)`);
             continue;
         }
-        person.unavailable = ["Fall", "Spring"].filter((s) => text(response["q sabbatical/dtl"]).includes(s)).join(" and ");
-        if (person.unavailable === "Fall and Spring" && Number(person["min tc"]) > 0) {
-            warnings.push(`${person.name} is unavailable both semesters but has ${person["min tc"]} TC in the faculty list`);
+        if (!hasUnavailable) {
+            person.unavailable = ["Fall", "Spring"].filter((s) => text(response["q sabbatical/dtl"]).includes(s)).join(" and ");
         }
+        if (found.preferences) continue;
 
         // rank[k] is the rank given to preference #(k+1). A tie box gives #(k+1) the
         // rank of the nearest answered preference above it.
@@ -149,6 +158,16 @@ export function readCuAesTables(XLSX, files) {
         });
     }
 
+    for (const person of faculty) {
+        if (person.unavailable === "Fall and Spring" && Number(person["min tc"]) > 0) {
+            warnings.push(`${person.name} is unavailable both semesters but has ${person["min tc"]} TC in the faculty list`);
+        }
+    }
+    if (found.survey && found.preferences) warnings.push(`rankings are taken from "${fileOf.preferences}"; the survey's rankings are ignored`);
+    if (!found.survey && !hasUnavailable) {
+        warnings.push('no survey and no "Unavailable" column in the faculty file: everyone counts as available both semesters');
+    }
+
     // A table that was not provided stays undefined, so the page shows it as missing.
     const withCourse = (rows) => rows?.map((row) => ({ ...row, course: matchCourse(text(row.course)) ?? text(row.course) }));
     // Recommendations for moving toward the standard format (see ../src/inputs.js).
@@ -156,15 +175,15 @@ export function readCuAesTables(XLSX, files) {
     const named = (table, word) => fileOf[table] && fileOf[table].toLowerCase().includes(word);
     if (!named("faculty", "faculty")) recommend(`name the faculty file or tab "faculty" (now "${fileOf.faculty}")`);
     if (!hasMinMax) recommend('add "Min TC" and "Max TC" columns to the faculty table; for now "uGrad TC" is used for both');
-    recommend('add an "Unavailable" column to the faculty table (blank, "Fall", "Spring", or "Fall and Spring"); for now it is read from the survey');
+    if (!hasUnavailable) recommend('add an "Unavailable" column to the faculty table (blank, "Fall", "Spring", or "Fall and Spring"); for now it is read from the survey');
     if (!("semester" in found.courses[0])) recommend('add a "Semester" column to the courses table; for now the semester is read from the start of each course name');
-    recommend('provide a "preferences" table with columns Faculty, Course, Rank; for now ranks are worked out from the raw survey export, keeping each person\'s latest response');
+    if (!found.preferences) recommend('provide a "preferences" table with columns Faculty, Course, Rank; for now ranks are worked out from the raw survey export, keeping each person\'s latest response');
     if (found.forced && !named("forced", "forced")) recommend(`rename "${fileOf.forced}" to "forced"`);
     if (found.banned && !named("banned", "banned")) recommend(`rename "${fileOf.banned}" to "banned"`);
     recommend("keep all of these as tabs in one workbook");
 
     return {
-        tables: { faculty, courses: found.courses, preferences, forced: withCourse(found.forced), banned: withCourse(found.banned), limits: found.limits,
+        tables: { faculty, courses: found.courses, preferences: withCourse(found.preferences) ?? preferences, forced: withCourse(found.forced), banned: withCourse(found.banned), limits: found.limits,
             assignments: found.assignments },
         warnings,
     };

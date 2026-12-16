@@ -122,6 +122,30 @@ test("a previous result is passed through as assignments, not taken for the forc
     assert.equal(all.tables.assignments, undefined);
 });
 
+test("a preferences file replaces the survey's rankings, and the survey may be left out", () => {
+    const preferences = csv("preferences.csv", [["Faculty", "Course", "Rank"], ["ADAMS, ANN", "Spring - ASEN 2000: Beta", 1], ["CRUMB, CY", "Fall - ASEN 3000: Gamma (75 cap)", 2]]);
+    const expected = [{ faculty: "ADAMS, ANN", course: "Spring - ASEN 2000: Beta", rank: "1" }, { faculty: "CRUMB, CY", course: "Fall - ASEN 3000 Gamma", rank: "2" }];
+
+    const both = read(survey, faculty, courses, limits, preferences);
+    assert.deepEqual(both.tables.preferences, expected);
+    assert.equal(both.tables.banned, undefined);                    // not taken for the bannings
+    assert.equal(both.tables.faculty[0].unavailable, "Spring");     // still read from the survey
+    assert.ok(both.warnings.some((w) => w.includes("survey's rankings are ignored")));
+    assert.ok(!both.warnings.some((w) => w.includes("no response from") || w.includes('"preferences" table')));
+
+    const alone = read(faculty, courses, limits, preferences);
+    assert.deepEqual(alone.tables.preferences, expected);
+    assert.equal(alone.tables.faculty[0].unavailable, "");
+    assert.ok(alone.warnings.some((w) => w.includes("everyone counts as available")));
+});
+
+test("an Unavailable column in the faculty file is used instead of the survey", () => {
+    const withColumn = csv("faculty.csv", [["Name", "uGrad TC", "Unavailable"], ["ADAMS, ANN", 1, "Fall"], ["BAKER, BOB", 2, ""], ["CRUMB, CY", 1, ""]]);
+    const result = read(survey, withColumn, courses, limits);
+    assert.deepEqual(result.tables.faculty.map((f) => f.unavailable), ["Fall", "", ""]);
+    assert.ok(!result.warnings.some((w) => w.includes('"Unavailable" column')));
+});
+
 test("the limits file is passed through, and may have no rows", () => {
     assert.equal(all.tables.limits.length, 1);
     const empty = csv("limits.csv", [["Type", "Courses", "Operator", "Limit"]]);
@@ -137,7 +161,7 @@ test("recommendations point toward the standard format", () => {
 
 test("a missing file is an error", () => {
     assert.throws(() => read(survey, faculty, limits), /could not find the courses file/);
-    assert.throws(() => read(faculty, courses, limits), /could not find the survey file/);
+    assert.throws(() => read(faculty, courses, limits), /could not find the survey file or a preferences file/);
     assert.throws(() => read(survey, faculty, courses, forcings), /no limits file among the files chosen/);
 });
 
