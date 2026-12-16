@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readTables, buildData } from "../src/inputs.js";
+import { toCSV } from "../src/solve.js";
 
 const XLSX = createRequire(import.meta.url)("xlsx");
 const csvFile = (name, text) => ({ name, bytes: Buffer.from(text) });
@@ -23,7 +24,7 @@ test("tables become model data", () => {
     assert.deepEqual(warnings, []);
     assert.deepEqual(data.faculty[0], { name: "Ann", minTC: 1, maxTC: 2, unavailable: ["Fall", "Spring"], preferences: { "Fall A": 2 } });
     assert.deepEqual(data.courses[1].semesters, ["Spring"]);
-    assert.deepEqual([data.forced, data.banned, data.limits], [[], [], []]);
+    assert.deepEqual([data.forced, data.banned, data.limits, data.locked], [[], [], [], []]);
 });
 
 test("TC typed as 0.333333 is read as exactly one third", () => {
@@ -78,4 +79,26 @@ test("a table is recognized by its file name, ignoring capitals and extra column
 
 test("the same table twice is an error", () => {
     assert.throws(() => readTables(XLSX, [csvFile("courses.csv", "Course\nA\n"), csvFile("courses 2.csv", "Course\nB\n")]), /"courses" table twice/);
+});
+
+test("a downloaded result with marks in its Lock column gives the locked rows", () => {
+    const result = toCSV([
+        { course: "Fall A", faculty: "Ann", sections: 3, tc: 1, rank: 2, lock: "" },
+        { course: "Spring B", faculty: "", sections: 0, tc: 0, rank: "", lock: "" },
+    ]);
+    const mark = (csv, row) => csv.split("\n").map((line, i) => (i === row ? line + "x" : line)).join("\n");
+    const locked = (csv) => buildData({ ...tables(), ...readTables(XLSX, [csvFile("assignments (1).csv", csv)]) }).data.locked;
+    assert.deepEqual(locked(result), []);
+    assert.deepEqual(locked(mark(result, 1)), [{ faculty: "Ann", course: "Fall A", sections: 3 }]);
+    assert.deepEqual(locked(mark(result, 2)), [{ faculty: "", course: "Spring B", sections: 0 }]);  // an untaught course
+});
+
+test("a locked row naming an unknown person or course is ignored with a warning", () => {
+    const { data, warnings } = buildData(tables({ assignments: [
+        { course: "Fall A", faculty: "Zed", sections: 1, lock: "x" },
+        { course: "Fall Z", faculty: "", sections: 0, lock: "x" },
+        { course: "Fall Z", faculty: "Zed", sections: 1, lock: "" },  // not locked: not looked at
+    ] }));
+    assert.deepEqual(data.locked, []);
+    assert.deepEqual(warnings, ['assignments: unknown faculty "Zed" (row ignored)', 'assignments: unknown course "Fall Z" (row ignored)']);
 });

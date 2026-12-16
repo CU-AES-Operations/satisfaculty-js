@@ -114,6 +114,14 @@ test("forcings are matched to the course list; a missing bannings file stays mis
     assert.equal(read(survey, faculty, courses, limits).tables.forced, undefined);
 });
 
+test("a previous result is passed through as assignments, not taken for the forcings", () => {
+    const result = csv("teaching result.csv", [["Course", "Faculty", "Sections", "TC", "Rank", "Lock"], ["Fall - ASEN 1000: Alpha", "ADAMS, ANN", 1, "1.00", 1, "x"]]);
+    const { tables } = read(survey, faculty, courses, forcings, limits, result);
+    assert.equal(tables.forced.length, 1);
+    assert.deepEqual(buildData(tables).data.locked, [{ faculty: "ADAMS, ANN", course: "Fall - ASEN 1000: Alpha", sections: 1 }]);
+    assert.equal(all.tables.assignments, undefined);
+});
+
 test("the limits file is passed through, and may have no rows", () => {
     assert.equal(all.tables.limits.length, 1);
     const empty = csv("limits.csv", [["Type", "Courses", "Operator", "Limit"]]);

@@ -14,8 +14,8 @@ const course = (name, tc, more = {}) => ({
     semesters: ["Fall", "Spring"].filter((s) => name.includes(s)), ...more,
 });
 
-function solve({ faculty, courses, forced = [], banned = [], limits = [] }) {
-    const result = solveAssignment(highs, { faculty, courses, forced, banned, limits }, constraints, objectives);
+function solve({ faculty, courses, forced = [], banned = [], limits = [], locked = [] }) {
+    const result = solveAssignment(highs, { faculty, courses, forced, banned, limits, locked }, constraints, objectives);
     return {
         ...result,
         value: (goal) => Math.round(result.stages.find((s) => s.name === goal).value * 1000) / 1000 + 0,  // + 0 turns -0 into 0
@@ -115,9 +115,9 @@ test("a load range is respected without counting as a deviation", () => {
 
 test("an optional course is left untaught and listed with no faculty", () => {
     const r = solve({ faculty: [person("Ann", 1)], courses: [course("Fall A", 1), course("Fall Optional", 1, { minTC: 0 })] });
-    assert.deepEqual(r.rows.find((row) => row.course === "Fall Optional"), { course: "Fall Optional", faculty: "", sections: 0, tc: 0, rank: "" });
+    assert.deepEqual(r.rows.find((row) => row.course === "Fall Optional"), { course: "Fall Optional", faculty: "", sections: 0, tc: 0, rank: "", lock: "" });
     assert.deepEqual(tcByRank(r.rows), { unranked: 1 });
-    assert.match(toCSV(r.rows), /"Fall Optional","",0,0\.00,\n/);
+    assert.match(toCSV(r.rows), /"Fall Optional","",0,0\.00,,\n/);
 });
 
 test("an offering limit makes exactly one of two optional courses run", () => {
@@ -155,4 +155,48 @@ test("three sections of one third of a TC make exactly one TC", () => {
     assert.equal(r.rows[0].sections, 3);
     assert.equal(r.value(LOAD), 0);
     assert.deepEqual(loadDifferences(r.loads), []);
+});
+
+test("a locked assignment is kept, at the rank the person gave it", () => {
+    // Left alone, Ann takes B and Bob takes A (see "the worst ranks are minimized first").
+    const r = solve({
+        faculty: [person("Ann", 1, { preferences: { "Fall A": 1, "Fall B": 3 } }), person("Bob", 1, { preferences: { "Fall A": 1 } })],
+        courses: [course("Fall A", 1), course("Fall B", 1)],
+        locked: [{ faculty: "Bob", course: "Fall B", sections: 1 }],
+    });
+    assert.deepEqual(r.teaches("Bob"), ["Fall B"]);
+    assert.deepEqual(r.teaches("Ann"), ["Fall A"]);
+    assert.equal(r.value(UNRANKED), 1);  // unlike a forced assignment, it does not become a first choice
+    assert.deepEqual(r.rows.map((row) => row.lock), ["", "x"]);  // the lock is carried into the result
+});
+
+test("a locked assignment is exactly that many sections", () => {
+    // Left alone, Ann (load 3) takes all 3 sections.
+    const r = solve({
+        faculty: [person("Ann", 3), person("Bob", 0)],
+        courses: [course("Fall A", 3)],
+        locked: [{ faculty: "Ann", course: "Fall A", sections: 1 }],
+    });
+    assert.equal(r.rows.find((row) => row.faculty === "Ann").sections, 1);
+    assert.equal(r.rows.find((row) => row.faculty === "Bob").sections, 2);
+});
+
+test("a locked untaught course stays untaught", () => {
+    // Left alone, Ann would teach the optional course to make her load.
+    const r = solve({
+        faculty: [person("Ann", 1)],
+        courses: [course("Fall Optional", 1, { minTC: 0 })],
+        locked: [{ faculty: "", course: "Fall Optional", sections: 0 }],
+    });
+    assert.deepEqual(r.rows, [{ course: "Fall Optional", faculty: "", sections: 0, tc: 0, rank: "", lock: "x" }]);
+    assert.equal(r.value(LOAD), 1);
+});
+
+test("a lock that another rule forbids is an error", () => {
+    assert.throws(() => solve({
+        faculty: [person("Ann", 1)],
+        courses: [course("Fall A", 1)],
+        banned: [{ faculty: "Ann", course: "Fall A" }],
+        locked: [{ faculty: "Ann", course: "Fall A", sections: 1 }],
+    }), /Locked: Ann cannot teach 1 section\(s\) of Fall A; the other rules allow 0 to 0/);
 });

@@ -1,6 +1,7 @@
 // Teaching assignments from the command line.
 // Usage: node run/assign.js examples/anonymized-ay26-27/anonymized-ay26-27.xlsx     (one workbook with a tab per table)
 //    or: node run/assign.js examples/anonymized-ay26-27/*.csv                (one file per table)
+// Add a previous assignments.csv with marks in its Lock column to keep those rows.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import loadHighs from "highs";

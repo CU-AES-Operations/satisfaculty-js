@@ -9,6 +9,7 @@
 //   forced:  [{ faculty, course, sections }]
 //   banned:  [{ faculty, course }]
 //   limits:  [{ type: "offering" | "teaching", courses: [name], operator, limit }]
+//   locked:  [{ faculty, course, sections }]     faculty "" means the course is left untaught
 //
 // Constraints and objectives are small objects, as in satisfaculty:
 //   constraint: { name, apply(model) }      adds rows or tightens variable bounds
@@ -115,6 +116,29 @@ export const Banned = () => ({
     apply(m) {
         for (const { faculty, course } of m.data.banned) {
             m.problem.vars[m.y[m.faculty(faculty)][m.course(course)]].hi = 0;
+        }
+    },
+});
+
+// Locked assignments: rows of a previous result that the administrator marked to keep.
+// This person teaches exactly this many sections of this course (at whatever rank they gave it).
+// A locked row with no person keeps the course untaught: nobody teaches any section of it.
+// Listed after the other constraints, so a lock that they forbid is reported rather than obeyed.
+export const Locked = () => ({
+    name: "Locked assignments",
+    apply(m) {
+        for (const { faculty, course, sections } of m.data.locked) {
+            const c = m.course(course);
+            const people = faculty ? [m.faculty(faculty)] : m.data.faculty.keys();
+            for (const f of people) {
+                const y = m.problem.vars[m.y[f][c]];
+                if (sections < y.lo || sections > y.hi) {
+                    throw new Error(`Locked: ${m.data.faculty[f].name} cannot teach ${sections} section(s) of ${course}; ` +
+                        `the other rules allow ${y.lo} to ${y.hi}`);
+                }
+                y.lo = sections;
+                y.hi = sections;
+            }
         }
     },
 });

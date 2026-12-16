@@ -9,6 +9,7 @@
 //   forcings                  Faculty, Course, Sections, Notes
 //   bannings (optional)       Faculty, Course
 //   limits                    Type, Courses, Operator, Limit   (standard format; may have no rows)
+//   assignments (optional)    Course, Faculty, Sections, TC, Rank, Lock   (a previous result; standard format)
 
 // Survey columns holding preference #1..#8, and the "equally happy with #k and #k+1" boxes.
 const PREFERENCE_COLUMNS = ["q1 _1", "q2_1", "q3_1", "q4_1", "q5_1", "q73_1", "q81_1", "q82_1"];
@@ -70,6 +71,7 @@ export function readCuAesTables(XLSX, files) {
         if (has("responseid", "q name")) table = "survey";
         else if (has("name", "ugrad tc")) table = "faculty";
         else if (has("course", "tc per split")) table = "courses";
+        else if (has("faculty", "course", "sections", "rank")) table = "assignments";  // a previous result
         else if (has("faculty", "course", "sections")) table = "forced";
         else if (has("faculty", "course")) table = "banned";
         else if (has("type", "courses", "operator", "limit")) table = "limits";
@@ -162,7 +164,8 @@ export function readCuAesTables(XLSX, files) {
     recommend("keep all of these as tabs in one workbook");
 
     return {
-        tables: { faculty, courses: found.courses, preferences, forced: withCourse(found.forced), banned: withCourse(found.banned), limits: found.limits },
+        tables: { faculty, courses: found.courses, preferences, forced: withCourse(found.forced), banned: withCourse(found.banned), limits: found.limits,
+            assignments: found.assignments },
         warnings,
     };
 }

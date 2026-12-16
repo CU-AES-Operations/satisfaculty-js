@@ -1,6 +1,6 @@
 // Read the input spreadsheets and turn them into the data the model uses.
 //
-// Six tables, each either a tab in a workbook or a file of its own (.xlsx or .csv).
+// Seven tables, each either a tab in a workbook or a file of its own (.xlsx or .csv).
 // A table is recognized by its tab name or, failing that, its file name:
 //
 //   faculty      Name, Min TC, Max TC, Unavailable       (Unavailable: blank, "Fall", "Spring", or "Fall and Spring")
@@ -15,11 +15,17 @@
 //                                                        Type "Teaching": TC any one person teaches in the group
 //                                                        Courses: names separated by ";"
 //                                                        Operator: "at most", "at least", or "exactly"
+//   assignments  Course, Faculty, Sections, Lock         (optional table: a previous result, as downloaded.
+//                                                         A row with anything in its Lock column is kept as
+//                                                         it is: that person teaches exactly that many
+//                                                         sections, or, if the row has no faculty, the course
+//                                                         stays untaught. Rows with a blank Lock are ignored.)
 //
 // Column names ignore capitalization and surrounding spaces. Extra columns (e.g. Notes) are ignored.
 
-// "preferences" comes first so that a file called faculty_preferences.csv is read as preferences.
-const TABLES = ["preferences", "forced", "banned", "limits", "courses", "faculty"];
+// "preferences" comes first so that a file called faculty_preferences.csv is read as preferences,
+// and "assignments" last so that a file called forced_assignments.csv is read as forced.
+const TABLES = ["preferences", "forced", "banned", "limits", "courses", "faculty", "assignments"];
 const tableNamed = (name) => TABLES.find((t) => name.toLowerCase().includes(t));
 
 // files: [{ name, bytes }]. XLSX is the SheetJS library. Returns { tableName: [rowObject, ...] }.
@@ -88,11 +94,11 @@ export function buildData(tables) {
 
     const courseNames = new Set(courses.map((c) => c.name));
     const facultyByName = new Map(faculty.map((f) => [f.name, f]));
-    const known = (row, table) => {
+    const known = (row, table, facultyRequired = true) => {
         const f = text(row, "faculty"), c = text(row, "course");
         if (!f && !c) return false;  // blank row
-        if (!facultyByName.has(f)) warnings.push(`${table}: unknown faculty "${f}" (row ignored)`);
-        else if (!courseNames.has(c)) warnings.push(`${table}: unknown course "${c}" for ${f} (row ignored)`);
+        if ((f || facultyRequired) && !facultyByName.has(f)) warnings.push(`${table}: unknown faculty "${f}" (row ignored)`);
+        else if (!courseNames.has(c)) warnings.push(`${table}: unknown course "${c}"${f ? " for " + f : ""} (row ignored)`);
         else return true;
         return false;
     };
@@ -112,6 +118,12 @@ export function buildData(tables) {
         faculty: text(row, "faculty"),
         course: text(row, "course"),
     }));
+    // The locked rows of a previous result. A row with no faculty is a course that was left untaught.
+    const locked = (tables.assignments ?? []).filter((row) => text(row, "lock") && known(row, "assignments", false)).map((row) => ({
+        faculty: text(row, "faculty"),
+        course: text(row, "course"),
+        sections: text(row, "faculty") ? number(row, "sections", `assignments: ${text(row, "faculty")}`) : 0,
+    }));
 
     const limits = (tables.limits ?? []).filter((row) => text(row, "courses")).map((row) => {
         const limit = {
@@ -126,5 +138,5 @@ export function buildData(tables) {
         return limit;
     });
 
-    return { data: { faculty, courses, forced, banned, limits }, warnings };
+    return { data: { faculty, courses, forced, banned, limits, locked }, warnings };
 }
