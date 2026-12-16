@@ -158,11 +158,6 @@ export function readCuAesTables(XLSX, files) {
         });
     }
 
-    for (const person of faculty) {
-        if (person.unavailable === "Fall and Spring" && Number(person["min tc"]) > 0) {
-            warnings.push(`${person.name} is unavailable both semesters but has ${person["min tc"]} TC in the faculty list`);
-        }
-    }
     if (found.survey && found.preferences) warnings.push(`rankings are taken from "${fileOf.preferences}"; the survey's rankings are ignored`);
     if (!found.survey && !hasUnavailable) {
         warnings.push('no survey and no "Unavailable" column in the faculty file: everyone counts as available both semesters');

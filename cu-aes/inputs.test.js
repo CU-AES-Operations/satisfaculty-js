@@ -104,7 +104,6 @@ test("people and responses that do not line up are reported", () => {
     const has = (text) => all.warnings.some((w) => w.includes(text));
     assert.ok(has('"DOE, DEE" is not in the faculty list'));
     assert.ok(has("no response from CRUMB, CY"));
-    assert.ok(has("BAKER, BOB is unavailable both semesters but has 2 TC"));
     assert.equal(all.tables.faculty[1].unavailable, "Fall and Spring");
 });
 
@@ -167,7 +166,7 @@ test("a missing file is an error", () => {
 
 test("the converted tables solve", async () => {
     const { data, warnings } = buildData(all.tables);
-    assert.deepEqual(warnings, []);
+    assert.deepEqual(warnings, ["BAKER, BOB is unavailable both semesters but has a Min TC of 2"]);
     const { rows } = solveAssignment(await loadHighs(), data, constraints, objectives);
     const teaches = (name) => rows.filter((r) => r.faculty === name).map((r) => r.course);
     assert.deepEqual(teaches("ADAMS, ANN"), ["Fall - ASEN 1000: Alpha"]);   // Ann is away in the Spring

@@ -10,7 +10,7 @@ const csvFile = (name, text) => ({ name, bytes: Buffer.from(text) });
 
 // Rows as readTables returns them: column names lower-cased.
 const tables = (more = {}) => ({
-    faculty: [{ name: "Ann", "min tc": 1, "max tc": 2, unavailable: "Fall and Spring" }, { name: "Bob", "min tc": 0, "max tc": 0, unavailable: "" }],
+    faculty: [{ name: "Ann", "min tc": 0, "max tc": 2, unavailable: "Fall and Spring" }, { name: "Bob", "min tc": 0, "max tc": 0, unavailable: "" }],
     courses: [
         { course: "Fall A", "min tc": 1, "max tc": 1, "tc per split": 0.333333, "max tc per faculty": 0.333333333, semester: "Fall" },
         { course: "Spring B", "min tc": 0, "max tc": 1, "tc per split": 1, "max tc per faculty": 1, semester: "spring" },
@@ -22,9 +22,14 @@ const tables = (more = {}) => ({
 test("tables become model data", () => {
     const { data, warnings } = buildData(tables());
     assert.deepEqual(warnings, []);
-    assert.deepEqual(data.faculty[0], { name: "Ann", minTC: 1, maxTC: 2, unavailable: ["Fall", "Spring"], preferences: { "Fall A": 2 } });
+    assert.deepEqual(data.faculty[0], { name: "Ann", minTC: 0, maxTC: 2, unavailable: ["Fall", "Spring"], preferences: { "Fall A": 2 } });
     assert.deepEqual(data.courses[1].semesters, ["Spring"]);
     assert.deepEqual([data.forced, data.banned, data.limits, data.locked], [[], [], [], []]);
+});
+
+test("someone unavailable both semesters who must still teach is reported", () => {
+    const faculty = [{ name: "Ann", "min tc": 1, "max tc": 2, unavailable: "Fall, Spring" }, { name: "Bob", "min tc": 1, "max tc": 1, unavailable: "Fall" }];
+    assert.deepEqual(buildData(tables({ faculty })).warnings, ["Ann is unavailable both semesters but has a Min TC of 1"]);
 });
 
 test("TC typed as 0.333333 is read as exactly one third", () => {

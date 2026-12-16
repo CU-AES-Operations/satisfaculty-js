@@ -91,6 +91,11 @@ export function buildData(tables) {
             preferences: {},
         };
     });
+    for (const person of faculty) {
+        if (person.unavailable.length === 2 && person.minTC > 0) {
+            warnings.push(`${person.name} is unavailable both semesters but has a Min TC of ${person.minTC}`);
+        }
+    }
 
     const courseNames = new Set(courses.map((c) => c.name));
     const facultyByName = new Map(faculty.map((f) => [f.name, f]));
