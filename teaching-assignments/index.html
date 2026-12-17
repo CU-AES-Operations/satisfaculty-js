@@ -63,7 +63,7 @@
     import { readTables, buildData } from "../src/inputs.js";
     import { readCuAesTables } from "../cu-aes/inputs.js";
     import { solveAssignment, tcByRank, loadDifferences, toCSV } from "../src/solve.js";
-    import { writeAssignments } from "../src/workbook.js";
+    import { planRows, writeAssignments } from "../src/workbook.js";
     import { constraints, objectives } from "../rules/assignment.js";
 
     // The solver and the spreadsheet reader come from the jsDelivr CDN, at exactly the versions
@@ -79,6 +79,7 @@
     let data = null;  // the inputs, once they have been read successfully
     let chosen = null;  // the files last chosen, to read again when the survey box changes
     let result = null;  // the rows of the last solve; their Lock boxes say what the next solve keeps
+    let uploaded = [];  // the assignments in the files, to show what the first solve changed
 
     // Create an element: el("td", { className: "num" }, "text or child", ...)
     function el(tag, properties = {}, ...children) {
@@ -125,9 +126,11 @@
     function showAssignments() {
         const lockBox = (row) => el("input", { type: "checkbox", checked: row.lock !== "", title: "Keep this row as it is when solving again",
             onchange: (event) => { row.lock = event.target.checked ? "x" : ""; offerDownloads(); } });
-        show("assignments", table(
-            [{ title: "Course" }, { title: "Faculty" }, { title: "Sections", numeric: true }, { title: "TC", numeric: true }, { title: "Rank", numeric: true }, { title: "Lock" }],
-            result.map((r) => [r.course, r.faculty, r.sections, r.tc.toFixed(2), r.rank, lockBox(r)])));
+        const rows = table(
+            [{ title: "Course" }, { title: "Faculty" }, { title: "Sections", numeric: true }, { title: "TC", numeric: true }, { title: "Rank", numeric: true }, { title: "Lock" }, { title: "Changed" }],
+            result.map((r) => [r.course, r.faculty, r.sections, r.tc.toFixed(2), r.rank, lockBox(r), r.changed]));
+        result.forEach((r, i) => rows.rows[i + 1].classList.toggle("changed", r.changed !== ""));  // rows[0] is the header
+        show("assignments", rows);
         offerDownloads();
     }
 
@@ -164,6 +167,7 @@
         chosen = files;
         data = null;
         result = null;
+        uploaded = [];
         $("solve").disabled = true;
         $("warnings").replaceChildren();
         clearResults();
@@ -171,6 +175,8 @@
             const cuAes = $("survey").checked ? readCuAesTables(XLSX, files) : null;  // convert the CU AES staff files first
             const tables = cuAes ? cuAes.tables : readTables(XLSX, files);
             showTables(tables);
+            uploaded = (tables.assignments ?? []).map((row) => (
+                { course: String(row.course ?? "").trim(), faculty: String(row.faculty ?? "").trim(), sections: row.sections ?? "" }));
             const built = buildData(tables);
             data = built.data;
             $("warnings").append(
@@ -194,6 +200,11 @@
             // Before the first solve the locks are the ones in the files; after it, the Lock boxes of the result.
             if (result) data.locked = result.filter((r) => r.lock).map((r) => ({ faculty: r.faculty, course: r.course, sections: r.sections }));
             const { stages, rows, loads } = solveAssignment(highs, data, constraints, objectives(data));
+            // What this solve changed, compared with what was there before it: the previous result or,
+            // the first time, the assignments in the files. Matched as in the workbook (see src/workbook.js).
+            const before = (result ?? uploaded).map((row, i) => ({ ...row, row: i }));
+            const plan = planRows(before, rows, data.faculty.map((person) => person.name));
+            for (const { to, changed } of [...plan.updates, ...plan.inserts]) to.changed = changed;
             result = rows;
 
             const totals = tcByRank(rows);

@@ -64,6 +64,7 @@ th { text-align: left; font-weight: 600; color: var(--muted); background: var(--
 th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.ok { color: var(--green); white-space: nowrap; }
+tr.changed td { background: #fff3c4; }  /* a row the last solve changed */
 #warnings { color: var(--orange); margin: 12px 0 0; padding-left: 20px; font-size: 14px; }
 #warnings:empty { display: none; }
 #warnings li.recommended { color: var(--muted); }
