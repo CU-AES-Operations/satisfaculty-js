@@ -19,14 +19,16 @@
 //                                                         A row with anything in its Lock column is kept as
 //                                                         it is: that person teaches exactly that many
 //                                                         sections, or, if the row has no faculty, the course
-//                                                         stays untaught. Rows with a blank Lock are ignored.)
+//                                                         stays untaught. Rows with a blank Lock are ignored.
+//                                                         The page's workbook download keeps this tab up to
+//                                                         date in the workbook that was chosen: see workbook.js.)
 //
 // Column names ignore capitalization and surrounding spaces. Extra columns (e.g. Notes) are ignored.
 
 // "preferences" comes first so that a file called faculty_preferences.csv is read as preferences,
 // and "assignments" last so that a file called forced_assignments.csv is read as forced.
 const TABLES = ["preferences", "forced", "banned", "limits", "courses", "faculty", "assignments"];
-const tableNamed = (name) => TABLES.find((t) => name.toLowerCase().includes(t));
+export const tableNamed = (name) => TABLES.find((t) => name.toLowerCase().includes(t));
 
 // files: [{ name, bytes }]. XLSX is the SheetJS library. Returns { tableName: [rowObject, ...] }.
 export function readTables(XLSX, files) {

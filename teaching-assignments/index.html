@@ -26,8 +26,9 @@
                 <div id="tables"></div>
                 <p class="hint">Choose or drop one workbook with a tab per table, or one file per table (.xlsx or .csv).
                     Nothing is uploaded anywhere; data stays in this browser tab on your computer.</p>
-                <p class="hint">To keep parts of a result, download it, put an x in the Lock column of the rows to keep,
-                    and choose that file together with the inputs.</p>
+                <p class="hint">After solving, download the workbook: it is the one you chose, with the result in its
+                    assignments tab. To keep parts of a result, tick Lock on those rows (here, or with an x in the
+                    workbook) and solve again.</p>
                 <div class="buttons">
                     <label class="button">Choose file(s)<input type="file" id="file" accept=".xlsx,.csv" multiple hidden></label>
                     <button class="primary" id="solve" disabled>Solve ▶</button>
@@ -51,6 +52,7 @@
             </section>
             <section class="panel">
                 <h2>Assignments <span id="download"></span></h2>
+                <p class="hint" id="note"></p>
                 <div id="assignments" class="empty scroll">Not solved yet.</div>
             </section>
         </div>
@@ -61,6 +63,7 @@
     import { readTables, buildData } from "../src/inputs.js";
     import { readCuAesTables } from "../cu-aes/inputs.js";
     import { solveAssignment, tcByRank, loadDifferences, toCSV } from "../src/solve.js";
+    import { writeAssignments } from "../src/workbook.js";
     import { constraints, objectives } from "../rules/assignment.js";
 
     // The solver and the spreadsheet reader come from the jsDelivr CDN, at exactly the versions
@@ -75,6 +78,7 @@
     const TABLES = [["faculty", true], ["courses", true], ["preferences", true], ["forced", false], ["banned", false], ["limits", false], ["assignments", false]];
     let data = null;  // the inputs, once they have been read successfully
     let chosen = null;  // the files last chosen, to read again when the survey box changes
+    let result = null;  // the rows of the last solve; their Lock boxes say what the next solve keeps
 
     // Create an element: el("td", { className: "num" }, "text or child", ...)
     function el(tag, properties = {}, ...children) {
@@ -83,9 +87,10 @@
         return element;
     }
 
-    // columns: [{ title, numeric?, className? }]; rows: arrays of cell text
+    // columns: [{ title, numeric?, className? }]; rows: arrays of cell text (or an element to put in the cell)
     function table(columns, rows) {
-        const cell = (tag, text, c) => el(tag, { className: [c.numeric ? "num" : "", tag === "td" ? c.className ?? "" : ""].join(" ") }, String(text));
+        const cell = (tag, text, c) => el(tag, { className: [c.numeric ? "num" : "", tag === "td" ? c.className ?? "" : ""].join(" ") },
+            text instanceof Node ? text : String(text));
         return el("table", {},
             el("tr", {}, ...columns.map((c) => cell("th", c.title, c))),
             ...rows.map((row) => el("tr", {}, ...row.map((text, i) => cell("td", text, columns[i])))));
@@ -112,12 +117,53 @@
             $(id).classList.add("empty");
         }
         $("download").replaceChildren();
+        $("note").replaceChildren();
+    }
+    const show = (id, content) => { $(id).replaceChildren(content); $(id).classList.remove("empty"); };
+
+    // The result table. Ticking a Lock box keeps that row as it is in the next solve and in the downloads.
+    function showAssignments() {
+        const lockBox = (row) => el("input", { type: "checkbox", checked: row.lock !== "", title: "Keep this row as it is when solving again",
+            onchange: (event) => { row.lock = event.target.checked ? "x" : ""; offerDownloads(); } });
+        show("assignments", table(
+            [{ title: "Course" }, { title: "Faculty" }, { title: "Sections", numeric: true }, { title: "TC", numeric: true }, { title: "Rank", numeric: true }, { title: "Lock" }],
+            result.map((r) => [r.course, r.faculty, r.sections, r.tc.toFixed(2), r.rank, lockBox(r)])));
+        offerDownloads();
+    }
+
+    function offerDownloads() {
+        const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        const link = (label, name, content, type) =>
+            el("a", { href: URL.createObjectURL(new Blob([content], { type })), download: name, title: `Download ${name}` }, label);
+        // The result alone, as a csv file and as an xlsx workbook (where TC is a number, not text).
+        const sheet = XLSX.utils.json_to_sheet(result.map((r) => (
+            { Course: r.course, Faculty: r.faculty, Sections: r.sections, TC: Number(r.tc.toFixed(2)), Rank: r.rank, Lock: r.lock })));
+        const book = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(book, sheet, "assignments");
+        const links = [link("csv", "assignments.csv", toCSV(result), "text/csv"),
+            link("xlsx", "assignments.xlsx", XLSX.write(book, { type: "array", bookType: "xlsx" }), xlsxType)];
+        // The workbook that was chosen, with the result put into its assignments tab (see src/workbook.js).
+        const workbooks = chosen.filter((file) => file.name.toLowerCase().endsWith(".xlsx"));
+        $("note").replaceChildren();
+        if (workbooks.length === 1) {
+            try {
+                const { bytes, removed } = writeAssignments(XLSX, new Uint8Array(workbooks[0].bytes), result, data.faculty.map((person) => person.name));
+                links.unshift(link("workbook", workbooks[0].name.split("/").pop(), bytes, xlsxType));
+                if (removed.length) {
+                    $("note").append("Rows removed from the assignments tab: " + removed.map((r) => `${r.course} (${r.faculty || "untaught"})`).join("; "));
+                }
+            } catch (error) {
+                $("note").append("The workbook cannot be downloaded: " + error.message);
+            }
+        }
+        $("download").replaceChildren("Download: ", ...links.flatMap((a, i) => (i ? [" · ", a] : [a])));
     }
 
     // files: [{ name, bytes }]
     function loadInputs(files) {
         chosen = files;
         data = null;
+        result = null;
         $("solve").disabled = true;
         $("warnings").replaceChildren();
         clearResults();
@@ -145,10 +191,12 @@
         await new Promise((resolve) => setTimeout(resolve, 50));
         try {
             const highs = await highsReady;
+            // Before the first solve the locks are the ones in the files; after it, the Lock boxes of the result.
+            if (result) data.locked = result.filter((r) => r.lock).map((r) => ({ faculty: r.faculty, course: r.course, sections: r.sections }));
             const { stages, rows, loads } = solveAssignment(highs, data, constraints, objectives(data));
+            result = rows;
 
             const totals = tcByRank(rows);
-            const show = (id, content) => { $(id).replaceChildren(content); $(id).classList.remove("empty"); };
             show("goals", table(
                 [{ title: "#" }, { title: "Goal" }, { title: "Result", numeric: true }, { title: "Status", className: "ok" }],
                 stages.map((s, i) => [i + 1, "Minimize " + s.name, s.value.toFixed(2) + " TC", `✓ optimal, ${s.seconds.toFixed(2)} s`])));
@@ -160,20 +208,7 @@
                 [{ title: "Faculty" }, { title: "Target", numeric: true }, { title: "Assigned", numeric: true }, { title: "Difference", numeric: true }],
                 differences.map((l) => [l.faculty, l.minTC === l.maxTC ? l.maxTC : `${l.minTC} to ${l.maxTC}`, l.tc.toFixed(2),
                     `${Math.abs(l.difference).toFixed(2)} ${l.difference > 0 ? "over" : "under"}`])));
-            show("assignments", table(
-                [{ title: "Course" }, { title: "Faculty" }, { title: "Sections", numeric: true }, { title: "TC", numeric: true }, { title: "Rank", numeric: true }, { title: "Lock" }],
-                rows.map((r) => [r.course, r.faculty, r.sections, r.tc.toFixed(2), r.rank, r.lock])));
-            // The same rows as a csv file and as an xlsx workbook (where TC is a number, not text).
-            const sheet = XLSX.utils.json_to_sheet(rows.map((r) => (
-                { Course: r.course, Faculty: r.faculty, Sections: r.sections, TC: Number(r.tc.toFixed(2)), Rank: r.rank, Lock: r.lock })));
-            const book = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(book, sheet, "assignments");
-            const link = (name, content, type) =>
-                el("a", { href: URL.createObjectURL(new Blob([content], { type })), download: name }, name.split(".")[1]);
-            $("download").replaceChildren("Download: ",
-                link("assignments.csv", toCSV(rows), "text/csv"), " · ",
-                link("assignments.xlsx", XLSX.write(book, { type: "array", bookType: "xlsx" }),
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            showAssignments();
         } catch (error) {
             $("warnings").append(el("li", {}, error.message));
         }

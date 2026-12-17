@@ -8,6 +8,7 @@ WebAssembly. So far: teaching assignments, from the command line or a bare web p
 - `src/assignment.js` — teaching-assignment variables, constraints, and objectives.
 - `rules/assignment.js` — the constraints and objectives, in order.
 - `src/solve.js` — builds the model, solves, and tabulates the result.
+- `src/workbook.js` — puts the result into the assignments tab of the chosen workbook, keeping its formatting.
 - `run/assign.js` — command-line run.
 - `examples/anonymized-ay26-27/` — realistic example inputs with made-up names and course titles.
 - `test/` — solves the example and checks the result.
