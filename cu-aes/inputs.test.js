@@ -69,7 +69,7 @@ test("Min TC and Max TC columns are used when the faculty file has them", () => 
     const withRange = csv("faculty.csv", [["Name", "uGrad TC", "Min TC", "Max TC"], ["ADAMS, ANN", 1, 0, 3], ["BAKER, BOB", 2, 2, 2], ["CRUMB, CY", 1, 1, 1]]);
     const result = read(survey, withRange, courses, limits);
     assert.deepEqual([result.tables.faculty[0]["min tc"], result.tables.faculty[0]["max tc"]], ["0", "3"]);
-    assert.ok(!result.warnings.some((w) => w.includes("uGrad TC")));
+    assert.ok(!result.recommendations.some((r) => r.includes("uGrad TC")));
 });
 
 test("the latest response is used, whatever its place in the file", () => {
@@ -123,14 +123,23 @@ test("a preferences file replaces the survey's rankings", () => {
     assert.equal(both.tables.banned, undefined);                    // not taken for the bannings
     assert.equal(both.tables.faculty[0].unavailable, "Spring");     // still read from the survey
     assert.ok(both.warnings.some((w) => w.includes("survey's rankings are ignored")));
-    assert.ok(!both.warnings.some((w) => w.includes("no response from") || w.includes('"preferences" table')));
+    assert.ok(!both.warnings.some((w) => w.includes("no response from")));
+    assert.ok(!both.recommendations.some((r) => r.includes('"preferences" table')));
 });
 
 test("an Unavailable column in the faculty file is used instead of the survey", () => {
     const withColumn = csv("faculty.csv", [["Name", "uGrad TC", "Unavailable"], ["ADAMS, ANN", 1, "Fall"], ["BAKER, BOB", 2, ""], ["CRUMB, CY", 1, ""]]);
     const result = read(survey, withColumn, courses, limits);
     assert.deepEqual(result.tables.faculty.map((f) => f.unavailable), ["Fall", "", ""]);
-    assert.ok(!result.warnings.some((w) => w.includes('"Unavailable" column')));
+    assert.ok(!result.recommendations.some((r) => r.includes('"Unavailable" column')));
+});
+
+test("the semester is read from the course name, unless the courses file has a Semester column", () => {
+    assert.deepEqual(all.tables.courses.map((c) => c.semester), ["Fall", "Spring", "Fall", "Fall and Spring", "Fall and Spring", ""]);
+    const withSemester = csv("courses.csv", [["Course", "Min TC", "Max TC", "TC Per Split", "Max TC per Faculty", "Semester"], ["Fall - ASEN 1000: Alpha", 1, 1, 1, 1, "Spring"]]);
+    const result = read(survey, faculty, withSemester, limits);
+    assert.deepEqual(result.tables.courses.map((c) => c.semester), ["Spring"]);
+    assert.ok(!result.recommendations.some((r) => r.includes('"Semester" column')));
 });
 
 test("the limits file is passed through, and may have no rows", () => {
@@ -140,7 +149,7 @@ test("the limits file is passed through, and may have no rows", () => {
 });
 
 test("recommendations point toward the standard format", () => {
-    const recommended = all.warnings.filter((w) => w.startsWith("Recommended"));
+    const recommended = all.recommendations;
     for (const text of ['"Min TC" and "Max TC"', '"Unavailable" column', '"Semester" column', '"preferences" table', 'rename "forcings.csv" to "forced"']) {
         assert.ok(recommended.some((w) => w.includes(text)), text);
     }
@@ -169,13 +178,13 @@ test("the staff tables may be tabs in one workbook", () => {
     assert.equal(result.tables.forced[0].course, "Spring - ASEN 2000: Beta");
     assert.deepEqual(result.tables.limits, []);
     // Tabs already have the standard names and are already in one workbook: nothing to recommend about either.
-    assert.ok(!result.warnings.some((w) => /name the faculty|rename|one workbook/.test(w)), result.warnings.join("\n"));
+    assert.ok(!result.recommendations.some((r) => /name the faculty|rename|one workbook/.test(r)), result.recommendations.join("\n"));
 });
 
 test("the converted tables solve", async () => {
     const { data, warnings } = buildData(all.tables);
     assert.deepEqual(warnings, ["BAKER, BOB is unavailable both semesters but has a Min TC of 2"]);
-    const { rows } = solveAssignment(await loadHighs(), data, constraints, objectives);
+    const { rows } = solveAssignment(await loadHighs(), data, constraints, objectives(data));
     const teaches = (name) => rows.filter((r) => r.faculty === name).map((r) => r.course);
     assert.deepEqual(teaches("ADAMS, ANN"), ["Fall - ASEN 1000: Alpha"]);   // Ann is away in the Spring
     // Cy is forced into Gamma and is also the only one free to take Beta in the Spring.

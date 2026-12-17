@@ -17,7 +17,7 @@ const EXPECTED_GOALS = [0, 0, 0, 0, 1, 1, 13, 6, 9.5];
 
 async function solve(files) {
     const { data, warnings } = buildData(readTables(XLSX, files));
-    const { rows, stages, loads } = solveAssignment(await loadHighs(), data, constraints, objectives);
+    const { rows, stages, loads } = solveAssignment(await loadHighs(), data, constraints, objectives(data));
     const round = (v) => Math.round(v * 100) / 100;
     const totals = Object.fromEntries(Object.entries(tcByRank(rows)).map(([k, v]) => [k, round(v)]));
     return { totals, warnings, rows, loads, goals: stages.map((s) => round(s.value)) };
@@ -25,7 +25,7 @@ async function solve(files) {
 
 test("one workbook with a tab per table", async () => {
     const { totals, warnings, goals, rows, loads } = await solve([{ name: EXAMPLE, bytes: readFileSync(EXAMPLE) }]);
-    assert.equal(warnings.length, 1);  // one survey answer names a course that is not in the list
+    assert.equal(warnings.length, 1);  // one preference names a course that is not in the list
     assert.deepEqual(totals, EXPECTED);
     assert.deepEqual(goals, EXPECTED_GOALS);
     assert.deepEqual(loadDifferences(loads), []);

@@ -128,8 +128,9 @@
             showTables(tables);
             const built = buildData(tables);
             data = built.data;
-            $("warnings").append(...[...built.warnings, ...(cuAes?.warnings ?? [])].map((warning) =>
-                el("li", { className: warning.startsWith("Recommended") ? "recommended" : "" }, warning)));
+            $("warnings").append(
+                ...[...built.warnings, ...(cuAes?.warnings ?? [])].map((warning) => el("li", {}, warning)),
+                ...(cuAes?.recommendations ?? []).map((recommendation) => el("li", { className: "recommended" }, "Recommended: " + recommendation)));
             $("status").textContent = `${data.faculty.length} faculty, ${data.courses.length} courses, ${data.locked.length} locked · loaded from ${files.length} file${files.length === 1 ? "" : "s"}`;
             $("solve").disabled = false;
         } catch (error) {
@@ -143,7 +144,7 @@
         try {
             const highs = await highsReady;
             const start = performance.now();
-            const { stages, rows, loads } = solveAssignment(highs, data, constraints, objectives);
+            const { stages, rows, loads } = solveAssignment(highs, data, constraints, objectives(data));
             $("status").textContent = `Solved in ${((performance.now() - start) / 1000).toFixed(2)} s · ${rows.filter((r) => r.sections > 0).length} assignments`;
 
             const totals = tcByRank(rows);

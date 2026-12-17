@@ -15,10 +15,11 @@ const XLSX = createRequire(import.meta.url)("xlsx");
 const files = process.argv.slice(2).filter((arg) => arg !== "--cu-aes").map((name) => ({ name, bytes: readFileSync(name) }));
 const cuAes = process.argv.includes("--cu-aes") ? readCuAesTables(XLSX, files) : null;
 const { data, warnings } = buildData(cuAes ? cuAes.tables : readTables(XLSX, files));
-for (const warning of [...warnings, ...(cuAes?.warnings ?? [])]) console.log(warning.startsWith("Recommended") ? warning : "Warning: " + warning);
+for (const warning of [...warnings, ...(cuAes?.warnings ?? [])]) console.log("Warning: " + warning);
+for (const recommendation of cuAes?.recommendations ?? []) console.log("Recommended: " + recommendation);
 
 const highs = await loadHighs();
-const { rows, loads } = solveAssignment(highs, data, constraints, objectives, console.log);
+const { rows, loads } = solveAssignment(highs, data, constraints, objectives(data), console.log);
 
 for (const l of loadDifferences(loads)) {
     console.log(`Load: ${l.faculty} teaches ${l.tc.toFixed(2)} TC, ${Math.abs(l.difference).toFixed(2)} ${l.difference > 0 ? "over" : "under"}`);

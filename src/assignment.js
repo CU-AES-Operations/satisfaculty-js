@@ -17,8 +17,14 @@
 
 import { Problem } from "./lexmip.js";
 
-export const UNRANKED = 9;  // rank given to a course the faculty member did not list
-const EPS = 1e-4;           // TC values such as 0.333333 are rounded in the data
+export const UNRANKED = Infinity;  // rank of a course the faculty member did not list: worse than any rank
+const EPS = 1e-4;                  // tolerance for TC arithmetic: thirds do not add up exactly
+
+// Every rank worse than first choice that someone gave a course, worst first: e.g. [8, 7, 6, 5, 4, 3, 2].
+export const ranksWorstFirst = (data) =>
+    [...new Set(data.faculty.flatMap((person) => Object.values(person.preferences)))]
+        .filter((rank) => rank > 1)
+        .sort((a, b) => b - a);
 
 export class AssignmentModel {
     constructor(data) {

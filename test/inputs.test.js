@@ -38,11 +38,13 @@ test("TC typed as 0.333333 is read as exactly one third", () => {
     assert.equal(data.courses[0].maxTCPerFaculty, 1 / 3);
 });
 
-test("without a Semester column the semester comes from the course name", () => {
+test("the semester comes from the Semester column, not the course name", () => {
     const t = tables();
-    t.courses = [{ course: "Fall and Spring - Year Long", "min tc": 1, "max tc": 1, "tc per split": 1, "max tc per faculty": 1 }];
-    t.preferences = [{ faculty: "Ann", course: "Fall and Spring - Year Long", rank: 1 }];
+    t.courses = [{ course: "Fall Preview", "min tc": 1, "max tc": 1, "tc per split": 1, "max tc per faculty": 1, semester: "Fall and Spring" }];
+    t.preferences = [{ faculty: "Ann", course: "Fall Preview", rank: 1 }];
     assert.deepEqual(buildData(t).data.courses[0].semesters, ["Fall", "Spring"]);
+    delete t.courses[0].semester;
+    assert.throws(() => buildData(t), /The courses table needs a "Semester" column/);
 });
 
 test("rows naming an unknown person or course are ignored with a warning", () => {
@@ -64,11 +66,12 @@ test("limits use words for the operator", () => {
 
 test("problems that make the inputs unusable are errors", () => {
     assert.throws(() => buildData({ faculty: tables().faculty, courses: tables().courses }), /Missing or empty table: preferences/);
-    assert.throws(() => buildData(tables({ faculty: [{ name: "Ann", "ugrad tc": 1, "max tc": 1 }] })), /The faculty table needs a "Min TC" column/);
+    assert.throws(() => buildData(tables({ faculty: [{ name: "Ann", "max tc": 1 }] })), /The faculty table needs a "Min TC" column/);
     assert.throws(() => buildData(tables({ faculty: [{ name: "Ann", "min tc": 1 }] })), /The faculty table needs a "Max TC" column/);
     assert.throws(() => buildData(tables({ limits: [{ type: "Offering", courses: "Fall A", operator: "<", limit: 1 }] })), /Operator must be/);
     assert.throws(() => buildData(tables({ limits: [{ type: "Other", courses: "Fall A", operator: "exactly", limit: 1 }] })), /Type must be/);
     assert.throws(() => buildData(tables({ limits: [{ type: "Offering", courses: "Fall Z", operator: "exactly", limit: 1 }] })), /unknown course "Fall Z"/);
+    assert.throws(() => buildData(tables({ preferences: [{ faculty: "Ann", course: "Fall A", rank: 0 }] })), /preferences: Ann: "rank" must be 1 or more/);
     const t = tables();
     t.faculty[0]["min tc"] = "lots";
     assert.throws(() => buildData(t), /Ann: "min tc" must be a number/);
@@ -82,6 +85,11 @@ test("a table is recognized by its file name, ignoring capitals and extra column
     ]);
     assert.deepEqual(Object.keys(read).sort(), ["faculty", "preferences"]);
     assert.deepEqual(read.faculty, [{ name: "Ann", "min tc": 1, "max tc": 2, notes: "hello" }]);
+});
+
+test("accented names in a csv file are read correctly", () => {
+    const read = readTables(XLSX, [csvFile("faculty.csv", "Name,Min TC,Max TC\nJosé Núñez,1,2\n")]);
+    assert.deepEqual(read.faculty, [{ name: "José Núñez", "min tc": 1, "max tc": 2 }]);
 });
 
 test("the same table twice is an error", () => {

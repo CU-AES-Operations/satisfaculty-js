@@ -5,9 +5,9 @@
 //
 //   faculty      Name, Min TC, Max TC, Unavailable       (Unavailable: blank, "Fall", "Spring", or "Fall and Spring")
 //   courses      Course, Min TC, Max TC, TC Per Split, Max TC per Faculty, Semester
-//                                                        (Semester: "Fall", "Spring", or "Fall and Spring";
-//                                                         if the column is missing it is read from the course name)
-//   preferences  Faculty, Course, Rank                   (1 = first choice; ties share a rank)
+//                                                        (Semester: "Fall", "Spring", or "Fall and Spring")
+//   preferences  Faculty, Course, Rank                   (1 = first choice; ties share a rank;
+//                                                         there may be any number of choices)
 //   forced       Faculty, Course, Sections               (optional table)
 //   banned       Faculty, Course                         (optional table)
 //   limits       Type, Courses, Operator, Limit          (optional table; limits on a group of courses)
@@ -32,7 +32,11 @@ const tableNamed = (name) => TABLES.find((t) => name.toLowerCase().includes(t));
 export function readTables(XLSX, files) {
     const tables = {};
     for (const file of files) {
-        const workbook = XLSX.read(file.bytes, { type: "array" });
+        // Decode csv as UTF-8 ourselves so that accented names survive.
+        const isCsv = file.name.toLowerCase().endsWith(".csv");
+        const workbook = isCsv
+            ? XLSX.read(new TextDecoder().decode(file.bytes), { type: "string" })
+            : XLSX.read(file.bytes, { type: "array" });
         for (const sheetName of workbook.SheetNames) {
             const table = tableNamed(sheetName) ?? tableNamed(file.name);
             if (!table) continue;
@@ -69,6 +73,7 @@ export function buildData(tables) {
     }
     const warnings = [];
 
+    if (!("semester" in tables.courses[0])) throw new Error('The courses table needs a "Semester" column');
     const courses = tables.courses.filter((row) => text(row, "course")).map((row) => {
         const name = text(row, "course");
         return {
@@ -77,7 +82,7 @@ export function buildData(tables) {
             maxTC: number(row, "max tc", name),
             tcPerSection: thirds(number(row, "tc per split", name)),
             maxTCPerFaculty: thirds(number(row, "max tc per faculty", name)),
-            semesters: semesters("semester" in row ? text(row, "semester") : name),
+            semesters: semesters(text(row, "semester")),
         };
     });
 
@@ -114,7 +119,9 @@ export function buildData(tables) {
     for (const row of tables.preferences) {
         if (known(row, "preferences")) {
             const where = `preferences: ${text(row, "faculty")}`;
-            facultyByName.get(text(row, "faculty")).preferences[text(row, "course")] = number(row, "rank", where);
+            const rank = number(row, "rank", where);
+            if (rank < 1) throw new Error(`${where}: "rank" must be 1 or more`);
+            facultyByName.get(text(row, "faculty")).preferences[text(row, "course")] = rank;
         }
     }
     const forced = (tables.forced ?? []).filter((row) => known(row, "forced")).map((row) => ({

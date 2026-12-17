@@ -65,7 +65,7 @@ function courseMatcher(courseNames) {
     };
 }
 
-// files: [{ name, bytes }]. Returns { tables, warnings } with tables in the standard format.
+// files: [{ name, bytes }]. Returns { tables, warnings, recommendations } with tables in the standard format.
 export function readCuAesTables(XLSX, files) {
     const found = {};
     const fileOf = {};  // which file (or tab) each table came from
@@ -105,7 +105,13 @@ export function readCuAesTables(XLSX, files) {
     }));
     const facultyByName = new Map(faculty.map((person) => [person.name, person]));
 
-    const courseNames = found.courses.map((row) => text(row.course)).filter((name) => name);
+    // Courses: without a Semester column, the semester is the "Fall", "Spring" or both in the course name.
+    const hasSemester = "semester" in found.courses[0];
+    const courses = found.courses.map((row) => ({
+        ...row,
+        semester: hasSemester ? row.semester : ["Fall", "Spring"].filter((s) => text(row.course).toLowerCase().includes(s.toLowerCase())).join(" and "),
+    }));
+    const courseNames = courses.map((row) => text(row.course)).filter((name) => name);
     const matchCourse = courseMatcher(courseNames);
 
     // Survey: keep each person's most recent response.
@@ -161,20 +167,22 @@ export function readCuAesTables(XLSX, files) {
     // A table that was not provided stays undefined, so the page shows it as missing.
     const withCourse = (rows) => rows?.map((row) => ({ ...row, course: matchCourse(text(row.course)) ?? text(row.course) }));
     // Recommendations for moving toward the standard format (see ../src/inputs.js).
-    const recommend = (message) => warnings.push("Recommended: " + message);
+    const recommendations = [];
+    const recommend = (message) => recommendations.push(message);
     const named = (table, word) => fileOf[table] && fileOf[table].toLowerCase().includes(word);
     if (!named("faculty", "faculty")) recommend(`name the faculty file or tab "faculty" (now "${fileOf.faculty}")`);
     if (!hasMinMax) recommend('add "Min TC" and "Max TC" columns to the faculty table; for now "uGrad TC" is used for both');
     if (!hasUnavailable) recommend('add an "Unavailable" column to the faculty table (blank, "Fall", "Spring", or "Fall and Spring"); for now it is read from the survey');
-    if (!("semester" in found.courses[0])) recommend('add a "Semester" column to the courses table; for now the semester is read from the start of each course name');
+    if (!hasSemester) recommend('add a "Semester" column to the courses table; for now the semester is read from each course name');
     if (!found.preferences) recommend('provide a "preferences" table with columns Faculty, Course, Rank; for now ranks are worked out from the raw survey export, keeping each person\'s latest response');
     if (found.forced && !named("forced", "forced")) recommend(`rename "${fileOf.forced}" to "forced"`);
     if (found.banned && !named("banned", "banned")) recommend(`rename "${fileOf.banned}" to "banned"`);
     if (files.length > 1) recommend("keep all of these as tabs in one workbook");
 
     return {
-        tables: { faculty, courses: found.courses, preferences: withCourse(found.preferences) ?? preferences, forced: withCourse(found.forced), banned: withCourse(found.banned), limits: found.limits,
+        tables: { faculty, courses, preferences: withCourse(found.preferences) ?? preferences, forced: withCourse(found.forced), banned: withCourse(found.banned), limits: found.limits,
             assignments: found.assignments },
         warnings,
+        recommendations,
     };
 }

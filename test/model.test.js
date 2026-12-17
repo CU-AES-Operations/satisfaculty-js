@@ -15,7 +15,8 @@ const course = (name, tc, more = {}) => ({
 });
 
 function solve({ faculty, courses, forced = [], banned = [], limits = [], locked = [] }) {
-    const result = solveAssignment(highs, { faculty, courses, forced, banned, limits, locked }, constraints, objectives);
+    const data = { faculty, courses, forced, banned, limits, locked };
+    const result = solveAssignment(highs, data, constraints, objectives(data));
     return {
         ...result,
         value: (goal) => Math.round(result.stages.find((s) => s.name === goal).value * 1000) / 1000 + 0,  // + 0 turns -0 into 0
@@ -46,6 +47,24 @@ test("the worst ranks are minimized first", () => {
     assert.deepEqual(r.teaches("Bob"), ["Fall A"]);
     assert.equal(r.value(UNRANKED), 0);
     assert.equal(r.value("TC in choice #3"), 1);
+});
+
+test("any number of choices works: a rank past 8 is still better than unranked and worse than the ranks before it", () => {
+    const optional = (name) => course(name, 1, { minTC: 0 });
+    // Ann teaches one course: her 2nd choice rather than her 10th.
+    const tenth = solve({
+        faculty: [person("Ann", 1, { preferences: { "Fall A": 10, "Fall B": 2 } })],
+        courses: [optional("Fall A"), optional("Fall B")],
+    });
+    assert.deepEqual(tenth.teaches("Ann"), ["Fall B"]);
+    assert.equal(tenth.value("TC in choice #10"), 0);
+    // Her 9th choice rather than a course she did not rank.
+    const ninth = solve({
+        faculty: [person("Ann", 1, { preferences: { "Fall B": 9 } })],
+        courses: [optional("Fall A"), optional("Fall B")],
+    });
+    assert.deepEqual(ninth.teaches("Ann"), ["Fall B"]);
+    assert.equal(ninth.value(UNRANKED), 0);
 });
 
 test("a forced assignment is made and counts as a first choice", () => {
