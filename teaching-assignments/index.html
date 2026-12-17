@@ -137,6 +137,12 @@
     }
 
     async function solve() {
+        // The solver keeps this tab busy until it finishes, so show that it has started
+        // and give the browser a moment to draw that before the work begins.
+        $("solve").disabled = true;
+        $("solve").classList.add("busy");
+        $("solve").textContent = "Solving…";
+        await new Promise((resolve) => setTimeout(resolve, 50));
         try {
             const highs = await highsReady;
             const { stages, rows, loads } = solveAssignment(highs, data, constraints, objectives(data));
@@ -171,6 +177,9 @@
         } catch (error) {
             $("warnings").append(el("li", {}, error.message));
         }
+        $("solve").disabled = false;
+        $("solve").classList.remove("busy");
+        $("solve").textContent = "Solve ▶";
     }
 
     const readFiles = (fileList) => Promise.all([...fileList].map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() })));

@@ -48,6 +48,13 @@ button, .button { font: inherit; font-weight: 600; padding: 8px 18px; border-rad
                   border: 1px solid var(--line); background: #fff; color: var(--ink); display: inline-block; }
 button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
 button:disabled { opacity: .45; cursor: default; }
+/* A spinner beside the label while a solve runs. Only its rotation is animated,
+   which browsers keep drawing even while the page itself is busy. */
+button.busy { opacity: 1; cursor: progress; }
+button.busy::after { content: ""; display: inline-block; width: .9em; height: .9em; margin-left: 8px; vertical-align: -.1em;
+                     border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+                     animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .scroll { overflow-x: auto; }
