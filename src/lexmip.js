@@ -65,7 +65,10 @@ export function lexicographicOptimize(highs, problem, objectives, log = () => {}
 
             // Lock this objective before moving on.
             if (objective.terms.length > 0) {
-                const slack = Math.abs(value) * (objective.tolerance ?? 0) + 1e-6;
+                // The absolute part must be well above the solver's own tolerances (about 1e-6), or the
+                // locks of several stages together can make a later stage infeasible. It must also be
+                // smaller than the smallest step between two values of an objective.
+                const slack = Math.abs(value) * (objective.tolerance ?? 0) + 1e-4;
                 if (minimize) model.addRow(-Infinity, value + slack, split(objective.terms));
                 else model.addRow(value - slack, Infinity, split(objective.terms));
             }
