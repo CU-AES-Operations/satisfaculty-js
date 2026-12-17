@@ -14,7 +14,7 @@ nav { display: flex; gap: 6px; flex-wrap: wrap; }
 nav a { padding: 6px 14px; border-radius: 6px; color: var(--ink); text-decoration: none; }
 nav a:hover { background: #e9edf3; }
 nav a.current { background: var(--blue); color: #fff; font-weight: 600; }
-#status { color: var(--muted); margin-left: auto; }
+#status { color: var(--muted); }
 .source { color: var(--blue); }
 main { display: grid; grid-template-columns: 340px 1fr; gap: 20px; padding: 24px; align-items: start; }
 @media (max-width: 860px) { main { grid-template-columns: 1fr; } }

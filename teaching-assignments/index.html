@@ -15,8 +15,7 @@
             <a href="../course-scheduling/">Course Scheduling</a>
             <a href="../schedule-visualization/">Schedule Visualization</a>
         </nav>
-        <div id="status">No inputs loaded</div>
-        <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js">Source code</a>
+        <a class="source" style="margin-left: auto" href="https://github.com/CU-AES-Operations/satisfaculty-js">Source code</a>
         <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues">Issues</a>
         <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues/new">Report a Problem</a>
     </header>
@@ -131,21 +130,16 @@
             $("warnings").append(
                 ...[...built.warnings, ...(cuAes?.warnings ?? [])].map((warning) => el("li", {}, warning)),
                 ...(cuAes?.recommendations ?? []).map((recommendation) => el("li", { className: "recommended" }, "Recommended: " + recommendation)));
-            $("status").textContent = `${data.faculty.length} faculty, ${data.courses.length} courses, ${data.locked.length} locked · loaded from ${files.length} file${files.length === 1 ? "" : "s"}`;
             $("solve").disabled = false;
         } catch (error) {
-            $("status").textContent = "Could not read the inputs";
             $("warnings").append(el("li", {}, error.message));
         }
     }
 
     async function solve() {
-        $("status").textContent = "Solving…";
         try {
             const highs = await highsReady;
-            const start = performance.now();
             const { stages, rows, loads } = solveAssignment(highs, data, constraints, objectives(data));
-            $("status").textContent = `Solved in ${((performance.now() - start) / 1000).toFixed(2)} s · ${rows.filter((r) => r.sections > 0).length} assignments`;
 
             const totals = tcByRank(rows);
             const show = (id, content) => { $(id).replaceChildren(content); $(id).classList.remove("empty"); };
@@ -175,7 +169,6 @@
                 link("assignments.xlsx", XLSX.write(book, { type: "array", bookType: "xlsx" }),
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
         } catch (error) {
-            $("status").textContent = "Solve failed";
             $("warnings").append(el("li", {}, error.message));
         }
     }
