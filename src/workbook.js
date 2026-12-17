@@ -19,9 +19,22 @@
 // A workbook with no assignments tab gets one, with a conditional-formatting rule that highlights the rows
 // that have something in Changed. That rule is ordinary Excel formatting: staff can restyle or delete it.
 
-import { tableNamed } from "./inputs.js";
+import { tableNamed, COLUMNS as INPUT_COLUMNS } from "./inputs.js";
 
-const COLUMNS = ["Course", "Faculty", "Sections", "TC", "Rank", "Lock", "Changed"];
+export const COLUMNS = ["Course", "Faculty", "Sections", "TC", "Rank", "Lock", "Changed"];
+
+// A blank workbook to start from, as the bytes of an .xlsx file: a tab for each input table, holding only
+// its column names. It has no assignments tab: writeAssignments adds that, with its highlight.
+export function blankWorkbook(XLSX) {
+    const book = XLSX.utils.book_new();
+    for (const [table, columns] of Object.entries(INPUT_COLUMNS)) {
+        const sheet = XLSX.utils.aoa_to_sheet([columns]);
+        // Wide enough for names and course titles.
+        sheet["!cols"] = columns.map((title) => ({ wch: ["Name", "Faculty", "Course", "Courses"].includes(title) ? 45 : 18 }));
+        XLSX.utils.book_append_sheet(book, sheet, table);
+    }
+    return new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+}
 
 // existing: [{ row, course, faculty, sections }]  the tab's rows, top to bottom (row = row number in the tab)
 // solved:   [{ course, faculty, sections, ... }]  the rows of the result

@@ -14,7 +14,8 @@ WebAssembly. So far: teaching assignments, from the command line or a bare web p
 - `test/` — solves the example and checks the result.
 - `cu-aes/` — CU Boulder Aerospace only: converts the files the staff currently keep into the standard tables.
 - `index.html`, `site.css` — the site's front page and shared styles.
-- `teaching-assignments/` — the web page: choose the input spreadsheets, press Solve.
+- `teaching-assignments/` — the web page: choose the input spreadsheets, press Solve. `docs.html` there is
+  the documentation for staff.
 - `course-scheduling/` — placeholder for the scheduler, which is not built yet.
 - `schedule-visualization/` — draws a schedule file as a room-by-time grid.
 

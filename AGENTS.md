@@ -38,9 +38,12 @@ files -> src/inputs.js -> data -> src/assignment.js + rules/assignment.js -> src
 - `src/solve.js` — builds the model, solves it, and turns the solution into rows for display and CSV.
 - `src/workbook.js` — puts a result back into the workbook that was chosen, so that one workbook holds the
   inputs and the assignments. It edits the XML of the assignments tab directly, changing only cell values, so
-  the staff's formatting, row order and other tabs survive (SheetJS alone would drop the formatting).
+  the staff's formatting, row order and other tabs survive (SheetJS alone would drop the formatting). It also
+  makes the blank template that the page offers.
 - `teaching-assignments/index.html` — the teaching-assignments page: layout and a short script that calls the
   modules above.
+- `teaching-assignments/docs.html` — the docs that staff read: the workflow with one workbook, and what goes
+  in each tab. The page links to it from the input panel and from each table's card.
 - `index.html`, `site.css` — the front page linking the three sections, and the styles every page shares.
 - `version.js` — puts the deployed commit's date and id at the bottom of every page. The deploy workflow
   writes them to `version.txt`; a local copy shows "local copy".
@@ -78,6 +81,13 @@ folder removes it cleanly. The main code should work for any department that sup
 **Library versions in `package.json` must be exact** (no `^` or `~`). The page reads that file and loads
 HiGHS and SheetJS from the jsDelivr CDN at those versions, so the live site uses exactly what the tests ran
 against. Do not write a version number into any page. Dependabot proposes updates.
+
+**Keep the staff docs current.** `teaching-assignments/docs.html` is what staff go by. In the same change
+as anything they would notice (a table or column, what a value means, a rule or goal in
+`rules/assignment.js`, the steps on the page, what a download contains), update that page. Keep it short and
+in plain words: it describes the one-workbook workflow and what to type, not everything the reader accepts.
+The column names of the input tables are also listed in `COLUMNS` in `src/inputs.js`, which the blank
+template is made from; a test checks that the docs list every one.
 
 **Test before committing.** Run `npm test`. Add a test with every change to the model or the readers: a
 small hand-built case with a known answer is the preferred kind (see `test/model.test.js`).

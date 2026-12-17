@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readTables, buildData } from "../src/inputs.js";
-import { planRows, writeAssignments } from "../src/workbook.js";
+import { planRows, writeAssignments, blankWorkbook } from "../src/workbook.js";
 
 const XLSX = createRequire(import.meta.url)("xlsx");
 
@@ -155,4 +155,28 @@ test("the written workbook reads back as locked assignments", () => {
         preferences: [{ faculty: "Ann", course: "Fall A", rank: 1 }],
     });
     assert.deepEqual(buildData(tables).data.locked, [{ faculty: "Ann", course: "Fall A", sections: 1 }]);
+});
+
+test("the blank template, once filled in, is read as the input tables and takes a result", () => {
+    // Fill in one row per tab, under the column names the template came with.
+    const book = XLSX.read(blankWorkbook(XLSX), { type: "array" });
+    assert.deepEqual(book.SheetNames, ["faculty", "courses", "preferences", "forced", "banned", "limits"]);
+    const fill = (tab, row) => XLSX.utils.sheet_add_aoa(book.Sheets[tab], [row], { origin: -1 });
+    fill("faculty", ["Ann", 1, 1, ""]);
+    fill("faculty", ["Bob", 0, 1, "Fall"]);
+    fill("courses", ["Fall A", 1, 1, 1, 1, "Fall"]);
+    fill("preferences", ["Ann", "Fall A", 1]);
+    fill("forced", ["Ann", "Fall A", 1]);
+    fill("banned", ["Bob", "Fall A"]);
+    fill("limits", ["Teaching", "Fall A", "at most", 1]);
+    const bytes = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+
+    const { data, warnings } = buildData(readTables(XLSX, [{ name: "template.xlsx", bytes }]));
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(data.courses, [{ name: "Fall A", minTC: 1, maxTC: 1, tcPerSection: 1, maxTCPerFaculty: 1, semesters: ["Fall"] }]);
+    assert.deepEqual(data.faculty[1], { name: "Bob", minTC: 0, maxTC: 1, unavailable: ["Fall"], preferences: {} });
+    assert.deepEqual([data.forced.length, data.banned.length, data.limits.length], [1, 1, 1]);
+
+    const written = writeAssignments(XLSX, bytes, [solved("Fall A", "Ann")], ["Ann", "Bob"]);
+    assert.deepEqual(rowsOf(written.bytes), [["Course", "Faculty", "Sections", "TC", "Rank", "Lock", "Changed"], ["Fall A", "Ann", 1, 1, 1, "", ""]]);
 });

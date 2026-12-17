@@ -23,7 +23,7 @@ test("the web pages take their versions from package.json", () => {
 });
 
 test("every page shows the site version, and the deploy publishes it", () => {
-    for (const page of ["index.html", "teaching-assignments/index.html", "course-scheduling/index.html", "schedule-visualization/index.html"]) {
+    for (const page of ["index.html", "teaching-assignments/index.html", "teaching-assignments/docs.html", "course-scheduling/index.html", "schedule-visualization/index.html"]) {
         assert.ok(readFileSync(page, "utf8").includes('version.js"></script>'), page);
     }
     const deploy = readFileSync(".github/workflows/deploy.yml", "utf8");

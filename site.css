@@ -39,10 +39,19 @@ h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left
 .file.missing b::before { content: "+ "; color: var(--muted); }
 .file.required { color: var(--orange); }
 .file span { color: var(--muted); white-space: nowrap; }
-.file a.download { color: var(--blue); text-decoration: none; font-weight: 700; margin-left: 6px; }
+.file a { color: var(--blue); margin-left: 6px; }
+.file a.download { text-decoration: none; font-weight: 700; }
 .version { color: var(--muted); font-size: 12px; text-align: right; margin: 0; padding: 0 24px 12px; }
 .hint { color: var(--muted); font-size: 14px; margin: 10px 0 14px; }
 .hint:empty { display: none; }
+.hint a { color: var(--blue); }
+
+/* A docs page: one column of panels at a readable width, each table's columns listed down the left. */
+main.docs { display: block; max-width: 860px; margin: 0 auto; }
+main.docs a { color: var(--blue); }
+main.docs li { margin-bottom: 4px; }
+main.docs td:first-child { font-weight: 600; white-space: nowrap; }
+main.docs .panel:target { border-color: var(--blue); }
 #inputs.dragging { outline: 2px dashed var(--blue); outline-offset: -6px; }
 
 button, .button { font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 6px; cursor: pointer;

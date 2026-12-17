@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satisfaculty: Teaching Assignments Docs</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<!-- For staff, so keep it short: what to type in each tab and what to press, not everything the reader accepts.
+     test/docs.test.js checks that every column of every table is listed in that table's section. -->
+<div class="app">
+    <header>
+        <h1><a href="../">Satisfaculty</a></h1>
+        <nav>
+            <a href="../teaching-assignments/" class="current">Teaching Assignments</a>
+            <a href="../course-scheduling/">Course Scheduling</a>
+            <a href="../schedule-visualization/">Schedule Visualization</a>
+        </nav>
+        <a class="source" style="margin-left: auto" href="https://github.com/CU-AES-Operations/satisfaculty-js">Source code</a>
+        <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues">Issues</a>
+        <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues/new">Report a Problem</a>
+    </header>
+    <main class="docs">
+        <section class="panel" id="workflow">
+            <h2>Teaching assignments: workflow</h2>
+            <p>Everything lives in one Excel workbook: a tab for each input table, and an
+                <a href="#assignments">assignments</a> tab that this site fills in.</p>
+            <ol>
+                <li>Download the blank template from the <a href="./">Teaching Assignments</a> page. To try things
+                    out first, use the <a href="../examples/anonymized-ay26-27/anonymized-ay26-27.xlsx" download>example
+                    workbook</a>, which has made-up names.</li>
+                <li>Fill in the <a href="#faculty">faculty</a>, <a href="#courses">courses</a> and
+                    <a href="#preferences">preferences</a> tabs. The <a href="#forced">forced</a>,
+                    <a href="#banned">banned</a> and <a href="#limits">limits</a> tabs are optional.</li>
+                <li>On the Teaching Assignments page, choose the workbook and press Solve. Problems found in the
+                    tables are listed in orange under the buttons.</li>
+                <li>Look over the result. Tick Lock on the rows you want to keep and solve again, as often as you
+                    like. The rows that the last solve changed are highlighted.</li>
+                <li>Download the workbook. It is the file you chose, formatting included, with the result in its
+                    assignments tab. Use it in place of the old file.</li>
+                <li>To revise later, edit the workbook (change an input, or put an x in the Lock column of the
+                    rows to keep) and go back to step 3.</li>
+            </ol>
+            <p>Nothing is uploaded anywhere: the workbook is read and solved in your browser tab.</p>
+        </section>
+
+        <section class="panel" id="rules">
+            <h2>How assignments are decided</h2>
+            <p>TC means teaching credits. These rules always hold:</p>
+            <ul>
+                <li>each course is taught between its Min TC and its Max TC;</li>
+                <li>nobody teaches more than 3 TC in one semester (a year-long course counts half in each);</li>
+                <li>unavailable semesters, forced and banned assignments, limits, and locked rows are respected.</li>
+            </ul>
+            <p>Among the assignments that follow the rules, these goals are met in order. Each one is settled
+                before the next is considered, so a later goal never makes an earlier one worse.</p>
+            <ol>
+                <li>The least total TC over or under people's loads.</li>
+                <li>The least TC in courses that the person teaching did not rank.</li>
+                <li>The least TC at the worst rank anyone gave, then the next worst, and so on up to second choice.</li>
+            </ol>
+            <p>If the rules contradict each other (say, more forced teaching than a semester allows), there is no
+                result and the page reports that the problem is infeasible.</p>
+        </section>
+
+        <section class="panel" id="tables">
+            <h2>All tables</h2>
+            <ul>
+                <li>Each table is a tab named as below, with the column names in its first row. Capitalization
+                    does not matter.</li>
+                <li>Extra columns, such as Notes, are ignored. So are other tabs, as long as their names do not
+                    contain the name of a table.</li>
+                <li>Spell each person and each course the same way in every tab. A row that names someone or
+                    something unknown is skipped, with a warning.</li>
+            </ul>
+        </section>
+
+        <section class="panel" id="faculty">
+            <h2>faculty <span>required</span></h2>
+            <p>One row per person.</p>
+            <table>
+                <tr><td>Name</td><td>The person's name.</td></tr>
+                <tr><td>Min TC</td><td rowspan="2">The person's load for the year, as a range; make them equal for a
+                    fixed load. A load outside the range is possible, but it is the first thing the solver avoids.</td></tr>
+                <tr><td>Max TC</td></tr>
+                <tr><td>Unavailable</td><td>Blank, <i>Fall</i>, <i>Spring</i>, or <i>Fall and Spring</i>: semesters in
+                    which the person does not teach.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="courses">
+            <h2>courses <span>required</span></h2>
+            <p>One row per course offering. A course offered in both semesters gets two rows with different names,
+                for example <i>Fall - ABCD 1000</i> and <i>Spring - ABCD 1000</i>.</p>
+            <table>
+                <tr><td>Course</td><td>The name of the offering.</td></tr>
+                <tr><td>Min TC</td><td rowspan="2">The total TC taught in the course. A Min TC of 0 lets the course go untaught.</td></tr>
+                <tr><td>Max TC</td></tr>
+                <tr><td>TC Per Split</td><td>The TC of one section, the unit in which the course is divided among people.
+                    A Max TC of 2 with a TC Per Split of 1 is two sections. For a third, type 0.333333.</td></tr>
+                <tr><td>Max TC per Faculty</td><td>The most TC of this course that one person may teach.</td></tr>
+                <tr><td>Semester</td><td><i>Fall</i>, <i>Spring</i>, or <i>Fall and Spring</i> for a year-long course.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="preferences">
+            <h2>preferences <span>required</span></h2>
+            <p>One row for each course that a person ranked. A course they did not list counts as unranked, which is
+                worse than any rank.</p>
+            <table>
+                <tr><td>Faculty</td><td>The person, as named in the faculty tab.</td></tr>
+                <tr><td>Course</td><td>The course, as named in the courses tab.</td></tr>
+                <tr><td>Rank</td><td>1 for a first choice, 2 for a second, and so on. Ties are fine, and there may be
+                    any number of choices.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="forced">
+            <h2>forced <span>optional</span></h2>
+            <p>Assignments that must happen. A forced course counts as the person's first choice.</p>
+            <table>
+                <tr><td>Faculty</td><td>The person.</td></tr>
+                <tr><td>Course</td><td>The course.</td></tr>
+                <tr><td>Sections</td><td>The person teaches at least this many sections of the course.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="banned">
+            <h2>banned <span>optional</span></h2>
+            <p>Assignments that must not happen.</p>
+            <table>
+                <tr><td>Faculty</td><td>The person.</td></tr>
+                <tr><td>Course</td><td>The course this person does not teach.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="limits">
+            <h2>limits <span>optional</span></h2>
+            <p>Rules about a group of courses.</p>
+            <table>
+                <tr><td>Type</td><td><i>Offering</i>: the rule is about the total TC taught in the group.
+                    <i>Teaching</i>: it is about the TC that any one person teaches in the group.</td></tr>
+                <tr><td>Courses</td><td>The courses in the group, separated by semicolons.</td></tr>
+                <tr><td>Operator</td><td><i>at most</i>, <i>at least</i>, or <i>exactly</i>.</td></tr>
+                <tr><td>Limit</td><td>A number of TC.</td></tr>
+            </table>
+            <p>Two examples:</p>
+            <table>
+                <tr><th>Type</th><th>Courses</th><th>Operator</th><th>Limit</th><th>Meaning</th></tr>
+                <tr><td>Offering</td><td>Fall - ABCD 3000; Spring - ABCD 3000</td><td>exactly</td><td>1</td>
+                    <td>The course runs once in the year, in either semester. Give both rows a Min TC of 0 in the courses tab.</td></tr>
+                <tr><td>Teaching</td><td>Fall - ABCD 4900; Spring - ABCD 4900</td><td>at most</td><td>1</td>
+                    <td>Nobody teaches more than 1 TC of it in the year.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="assignments">
+            <h2>assignments <span>written by the site</span></h2>
+            <p>The result. You do not need to create this tab: the first workbook you download has it. There is one
+                row per person per course, and a course that nobody teaches has a row with no faculty.</p>
+            <table>
+                <tr><td>Course</td><td rowspan="3">Who teaches how many sections of what.</td></tr>
+                <tr><td>Faculty</td></tr>
+                <tr><td>Sections</td></tr>
+                <tr><td>TC</td><td>Sections times the course's TC Per Split.</td></tr>
+                <tr><td>Rank</td><td>The rank the person gave the course, or <i>unranked</i>.</td></tr>
+                <tr><td>Lock</td><td>Put an x here to keep the row as it is in the next solve. Rows with a blank Lock
+                    are free to change. Locking a row with no faculty keeps the course untaught.</td></tr>
+                <tr><td>Changed</td><td>What the last solve changed in the row: <i>new</i>, <i>was (the previous
+                    person)</i>, or <i>was (n) sections</i>.</td></tr>
+            </table>
+            <p>Format this tab, reorder its rows, and add columns of your own (Notes, say) as you like: a download
+                changes only the values in the columns above. The tab cannot hold formulas, merged cells, comments,
+                or an Excel table (Format as Table).</p>
+        </section>
+    </main>
+</div>
+<script type="module" src="../version.js"></script>
+</body>
+</html>

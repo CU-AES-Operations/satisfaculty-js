@@ -24,6 +24,8 @@
             <section class="panel" id="inputs">
                 <h2>Input tables</h2>
                 <div id="tables"></div>
+                <p class="hint">New here? Read <a href="docs.html" target="_blank">how it works</a> and start from the
+                    <a id="template" download="teaching-assignments.xlsx">blank template</a>.</p>
                 <p class="hint">Choose or drop one workbook with a tab per table, or one file per table (.xlsx or .csv).
                     Nothing is uploaded anywhere; data stays in this browser tab on your computer.</p>
                 <p class="hint">After solving, download the workbook: it is the one you chose, with the result in its
@@ -63,7 +65,7 @@
     import { readTables, buildData } from "../src/inputs.js";
     import { readCuAesTables } from "../cu-aes/inputs.js";
     import { solveAssignment, tcByRank, loadDifferences, toCSV } from "../src/solve.js";
-    import { planRows, writeAssignments } from "../src/workbook.js";
+    import { planRows, writeAssignments, blankWorkbook } from "../src/workbook.js";
     import { constraints, objectives } from "../rules/assignment.js";
 
     // The solver and the spreadsheet reader come from the jsDelivr CDN, at exactly the versions
@@ -75,6 +77,7 @@
 
     const $ = (id) => document.getElementById(id);
     const highsReady = loadHighs({ locateFile: (f) => cdn("highs") + "build/" + f });
+    const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     const TABLES = [["faculty", true], ["courses", true], ["preferences", true], ["forced", false], ["banned", false], ["limits", false], ["assignments", false]];
     let data = null;  // the inputs, once they have been read successfully
     let chosen = null;  // the files last chosen, to read again when the survey box changes
@@ -100,15 +103,17 @@
     function showTables(tables = {}) {
         $("tables").replaceChildren(...TABLES.map(([name, required]) => {
             const rows = tables[name];
+            // In a new tab, so that the files chosen and the result stay on this page.
+            const docs = el("a", { href: `docs.html#${name}`, target: "_blank", title: `About the ${name} table` }, "Docs");
             if (rows) {
                 // The table as it was read (or converted), in the standard format, to download as a csv file.
                 const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows)) + "\n";
                 const link = el("a", { className: "download", title: `Download ${name}.csv`, download: `${name}.csv`,
                     href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })) }, "⤓");
-                return el("div", { className: "file" }, el("b", {}, name), el("span", {}, `${rows.length} rows `, link));
+                return el("div", { className: "file" }, el("b", {}, name), el("span", {}, `${rows.length} rows `, link, docs));
             }
             return el("div", { className: "file missing" + (required ? " required" : "") },
-                el("b", {}, name), el("span", {}, required ? "required" : "optional"));
+                el("b", {}, name), el("span", {}, required ? "required" : "optional", docs));
         }));
     }
 
@@ -135,16 +140,10 @@
     }
 
     function offerDownloads() {
-        const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         const link = (label, name, content, type) =>
             el("a", { href: URL.createObjectURL(new Blob([content], { type })), download: name, title: `Download ${name}` }, label);
-        // The result alone, as a csv file and as an xlsx workbook (where TC is a number, not text).
-        const sheet = XLSX.utils.json_to_sheet(result.map((r) => (
-            { Course: r.course, Faculty: r.faculty, Sections: r.sections, TC: Number(r.tc.toFixed(2)), Rank: r.rank, Lock: r.lock })));
-        const book = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(book, sheet, "assignments");
-        const links = [link("csv", "assignments.csv", toCSV(result), "text/csv"),
-            link("xlsx", "assignments.xlsx", XLSX.write(book, { type: "array", bookType: "xlsx" }), xlsxType)];
+        // The result alone, as a csv file.
+        const links = [link("csv", "assignments.csv", toCSV(result), "text/csv")];
         // The workbook that was chosen, with the result put into its assignments tab (see src/workbook.js).
         const workbooks = chosen.filter((file) => file.name.toLowerCase().endsWith(".xlsx"));
         $("note").replaceChildren();
@@ -243,6 +242,7 @@
     };
 
     showTables();
+    $("template").href = URL.createObjectURL(new Blob([blankWorkbook(XLSX)], { type: xlsxType }));
     // For local testing, ?data=URL,URL loads the inputs from URLs instead of the file picker.
     const urls = new URLSearchParams(location.search).get("data")?.split(",") ?? [];
     if (urls.length) loadInputs(await Promise.all(urls.map(async (u) => ({ name: u, bytes: await (await fetch(u)).arrayBuffer() }))));

@@ -24,6 +24,18 @@
 //                                                         date in the workbook that was chosen: see workbook.js.)
 //
 // Column names ignore capitalization and surrounding spaces. Extra columns (e.g. Notes) are ignored.
+//
+// Staff read about these tables in teaching-assignments/docs.html: keep that page in step with this file.
+
+// The column names of the tables that staff fill in: what the blank template holds (see workbook.js).
+export const COLUMNS = {
+    faculty: ["Name", "Min TC", "Max TC", "Unavailable"],
+    courses: ["Course", "Min TC", "Max TC", "TC Per Split", "Max TC per Faculty", "Semester"],
+    preferences: ["Faculty", "Course", "Rank"],
+    forced: ["Faculty", "Course", "Sections"],
+    banned: ["Faculty", "Course"],
+    limits: ["Type", "Courses", "Operator", "Limit"],
+};
 
 // "preferences" comes first so that a file called faculty_preferences.csv is read as preferences,
 // and "assignments" last so that a file called forced_assignments.csv is read as forced.
