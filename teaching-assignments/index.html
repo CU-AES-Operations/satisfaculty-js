@@ -24,13 +24,8 @@
             <section class="panel" id="inputs">
                 <h2>Input tables</h2>
                 <div id="tables"></div>
-                <p class="hint">New here? Read <a href="docs.html" target="_blank">how it works</a> and start from the
-                    <a id="template" download="teaching-assignments.xlsx">blank template</a>.</p>
-                <p class="hint">Choose or drop one workbook with a tab per table, or one file per table (.xlsx or .csv).
-                    Nothing is uploaded anywhere; data stays in this browser tab on your computer.</p>
-                <p class="hint">After solving, download the workbook: it is the one you chose, with the result in its
-                    assignments tab. To keep parts of a result, tick Lock on those rows (here, or with an x in the
-                    workbook) and solve again.</p>
+                <p class="hint">Read how it works in the <a href="docs.html" target="_blank">documentation</a> and start
+                    from the <a id="template" download="teaching-assignments.xlsx">blank template</a>.</p>
                 <div class="buttons">
                     <label class="button">Choose file(s)<input type="file" id="file" accept=".xlsx,.csv" multiple hidden></label>
                     <button class="primary" id="solve" disabled>Solve ▶</button>
@@ -104,16 +99,16 @@
         $("tables").replaceChildren(...TABLES.map(([name, required]) => {
             const rows = tables[name];
             // In a new tab, so that the files chosen and the result stay on this page.
-            const docs = el("a", { href: `docs.html#${name}`, target: "_blank", title: `About the ${name} table` }, "Docs");
+            const docs = el("a", { href: `docs.html#${name}`, target: "_blank", title: `About the ${name} table` }, "docs");
             if (rows) {
                 // The table as it was read (or converted), in the standard format, to download as a csv file.
                 const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows)) + "\n";
                 const link = el("a", { className: "download", title: `Download ${name}.csv`, download: `${name}.csv`,
                     href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })) }, "⤓");
-                return el("div", { className: "file" }, el("b", {}, name), el("span", {}, `${rows.length} rows `, link, docs));
+                return el("div", { className: "file" }, el("b", {}, name), el("span", {}, `${rows.length} rows `, link, " | ", docs));
             }
             return el("div", { className: "file missing" + (required ? " required" : "") },
-                el("b", {}, name), el("span", {}, required ? "required" : "optional", docs));
+                el("b", {}, name), el("span", {}, required ? "required" : "optional", " | ", docs));
         }));
     }
 
