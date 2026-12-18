@@ -8,7 +8,9 @@ import { constraints, objectives } from "../rules/assignment.js";
 const highs = await loadHighs();
 
 // A person who must teach exactly `tc`; a 1-TC-per-section course that needs exactly `tc`.
-const person = (name, tc, more = {}) => ({ name, minTC: tc, maxTC: tc, unavailable: [], preferences: {}, ...more });
+const person = (name, tc, more = {}) => ({
+    name, minTC: tc, maxTC: tc, unavailable: [], maxSemesterTC: { Fall: Infinity, Spring: Infinity }, preferences: {}, ...more,
+});
 const course = (name, tc, more = {}) => ({
     name, minTC: tc, maxTC: tc, tcPerSection: 1, maxTCPerFaculty: tc,
     semesters: ["Fall", "Spring"].filter((s) => name.includes(s)), ...more,
@@ -87,6 +89,20 @@ test("a banned assignment is not made", () => {
     assert.equal(r.value(UNRANKED), 1);
 });
 
+test("a person's own caps on Fall and Spring decide how 4 TC is split", () => {
+    // Ann ranks the three Fall courses first. With no caps she teaches all three.
+    const fall = { "Fall A": 1, "Fall B": 1, "Fall C": 1 };
+    const courses = ["Fall A", "Fall B", "Fall C", "Spring D", "Spring E", "Spring F", "Spring G", "Spring H"].map((name) => course(name, 1));
+    const split = (maxSemesterTC) => {
+        const r = solve({ faculty: [person("Ann", 4, { preferences: fall, ...maxSemesterTC }), person("Bob", 4)], courses });
+        assert.equal(r.value(LOAD), 0);
+        return ["Fall", "Spring"].map((semester) => r.teaches("Ann").filter((c) => c.startsWith(semester)).length);
+    };
+    assert.deepEqual(split({}), [3, 1]);
+    assert.deepEqual(split({ maxSemesterTC: { Fall: 2, Spring: 2 } }), [2, 2]);
+    assert.deepEqual(split({ maxSemesterTC: { Fall: 1, Spring: Infinity } }), [1, 3]);
+});
+
 test("a person does not teach in a semester they are unavailable", () => {
     const r = solve({
         faculty: [person("Ann", 1, { unavailable: ["Fall"], preferences: { "Fall A": 1 } }), person("Bob", 1)],
@@ -103,19 +119,20 @@ test("a year-long course is off limits to someone unavailable for either semeste
     assert.deepEqual(r.teaches("Ann"), ["Fall A"]);
 });
 
-test("nobody teaches more than 3 TC in a semester", () => {
-    // Ann's load is 4, all of it in the Fall: she can take only 3, so Bob (load 0) takes 1.
-    const r = solve({
-        faculty: [person("Ann", 4), person("Bob", 0)],
-        courses: [course("Fall A", 4)],
-    });
+test("a cap on a semester holds even when it leaves the person under their load", () => {
+    // Ann's load is 4, all of it in the Fall. With no cap she takes it all.
+    const courses = [course("Fall A", 4)];
+    const free = solve({ faculty: [person("Ann", 4), person("Bob", 0)], courses });
+    assert.equal(free.value(LOAD), 0);
+    // Capped at 3 in the Fall she can take only 3, so Bob (load 0) takes 1.
+    const r = solve({ faculty: [person("Ann", 4, { maxSemesterTC: { Fall: 3, Spring: Infinity } }), person("Bob", 0)], courses });
     assert.equal(r.loads.find((l) => l.faculty === "Ann").tc, 3);
     assert.equal(r.value(LOAD), 2);  // Ann 1 under, Bob 1 over
 });
 
 test("a year-long course counts half toward each semester", () => {
-    // 4 TC of year-long teaching is 2 per semester, within the cap of 3.
-    const r = solve({ faculty: [person("Ann", 4), person("Bob", 0)], courses: [course("Fall and Spring Y", 4)] });
+    // 4 TC of year-long teaching is 2 per semester, within Ann's cap of 2 on each.
+    const r = solve({ faculty: [person("Ann", 4, { maxSemesterTC: { Fall: 2, Spring: 2 } }), person("Bob", 0)], courses: [course("Fall and Spring Y", 4)] });
     assert.equal(r.value(LOAD), 0);
 });
 

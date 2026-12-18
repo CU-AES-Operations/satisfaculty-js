@@ -189,7 +189,7 @@ test("the blank template, once filled in, is read as the input tables and takes 
     const { data, warnings } = buildData(readTables(XLSX, [{ name: "template.xlsx", bytes }]));
     assert.deepEqual(warnings, []);
     assert.deepEqual(data.courses, [{ name: "Fall A", minTC: 1, maxTC: 1, tcPerSection: 1, maxTCPerFaculty: 1, semesters: ["Fall"] }]);
-    assert.deepEqual(data.faculty[1], { name: "Bob", minTC: 0, maxTC: 1, unavailable: ["Fall"], preferences: {} });
+    assert.deepEqual(data.faculty[1], { name: "Bob", minTC: 0, maxTC: 1, unavailable: ["Fall"], maxSemesterTC: { Fall: Infinity, Spring: Infinity }, preferences: {} });
     assert.deepEqual([data.forced.length, data.banned.length, data.limits.length], [1, 1, 1]);
 
     const written = writeAssignments(XLSX, bytes, [solved("Fall A", "Ann")], ["Ann", "Bob"]);

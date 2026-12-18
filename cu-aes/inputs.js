@@ -102,6 +102,8 @@ export function readCuAesTables(XLSX, files) {
         "min tc": hasMinMax ? row["min tc"] : row["ugrad tc"],
         "max tc": hasMinMax ? row["max tc"] : row["ugrad tc"],
         unavailable: text(row.unavailable),
+        "max fall": row["max fall"] ?? "",
+        "max spring": row["max spring"] ?? "",
     }));
     const facultyByName = new Map(faculty.map((person) => [person.name, person]));
 

@@ -6,7 +6,7 @@ import {
 
 export const constraints = [
     CoverCourses(),
-    SemesterLoad(3),
+    SemesterLoad(),
     Unavailable(),
     Forced(),
     Banned(),

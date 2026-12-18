@@ -22,7 +22,7 @@ const tables = (more = {}) => ({
 test("tables become model data", () => {
     const { data, warnings } = buildData(tables());
     assert.deepEqual(warnings, []);
-    assert.deepEqual(data.faculty[0], { name: "Ann", minTC: 0, maxTC: 2, unavailable: ["Fall", "Spring"], preferences: { "Fall A": 2 } });
+    assert.deepEqual(data.faculty[0], { name: "Ann", minTC: 0, maxTC: 2, unavailable: ["Fall", "Spring"], maxSemesterTC: { Fall: Infinity, Spring: Infinity }, preferences: { "Fall A": 2 } });
     assert.deepEqual(data.courses[1].semesters, ["Spring"]);
     assert.deepEqual([data.forced, data.banned, data.limits, data.locked], [[], [], [], []]);
 });
@@ -57,6 +57,14 @@ test("rows naming an unknown person or course are ignored with a warning", () =>
     assert.deepEqual(data.faculty[0].preferences, {});
     assert.deepEqual(data.forced, [{ faculty: "Ann", course: "Fall A", sections: 2 }]);
     assert.deepEqual(data.banned, []);
+});
+
+test("a person can have their own cap on each semester", () => {
+    const t = tables();
+    t.faculty[1]["max fall"] = 2;
+    assert.deepEqual(buildData(t).data.faculty[1].maxSemesterTC, { Fall: 2, Spring: Infinity });
+    t.faculty[1]["max spring"] = "two";
+    assert.throws(() => buildData(t), /Bob: "max spring" must be a number/);
 });
 
 test("limits use words for the operator", () => {

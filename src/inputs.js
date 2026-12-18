@@ -3,7 +3,10 @@
 // Seven tables, each either a tab in a workbook or a file of its own (.xlsx or .csv).
 // A table is recognized by its tab name or, failing that, its file name:
 //
-//   faculty      Name, Min TC, Max TC, Unavailable       (Unavailable: blank, "Fall", "Spring", or "Fall and Spring")
+//   faculty      Name, Min TC, Max TC, Unavailable, Max Fall, Max Spring
+//                                                        (Unavailable: blank, "Fall", "Spring", or "Fall and Spring".
+//                                                         Max Fall, Max Spring: optional columns; the most TC the
+//                                                         person teaches in that semester. Blank: no cap)
 //   courses      Course, Min TC, Max TC, TC Per Split, Max TC per Faculty, Semester
 //                                                        (Semester: "Fall", "Spring", or "Fall and Spring")
 //   preferences  Faculty, Course, Rank                   (1 = first choice; ties share a rank;
@@ -29,7 +32,7 @@
 
 // The column names of the tables that staff fill in: what the blank template holds (see workbook.js).
 export const COLUMNS = {
-    faculty: ["Name", "Min TC", "Max TC", "Unavailable"],
+    faculty: ["Name", "Min TC", "Max TC", "Unavailable", "Max Fall", "Max Spring"],
     courses: ["Course", "Min TC", "Max TC", "TC Per Split", "Max TC per Faculty", "Semester"],
     preferences: ["Faculty", "Course", "Rank"],
     forced: ["Faculty", "Course", "Sections"],
@@ -105,11 +108,13 @@ export function buildData(tables) {
     }
     const faculty = tables.faculty.filter((row) => text(row, "name")).map((row) => {
         const name = text(row, "name");
+        const cap = (column) => (text(row, column) === "" ? Infinity : number(row, column, name));
         return {
             name,
             minTC: number(row, "min tc", name),
             maxTC: number(row, "max tc", name),
             unavailable: semesters(text(row, "unavailable")),
+            maxSemesterTC: { Fall: cap("max fall"), Spring: cap("max spring") },
             preferences: {},
         };
     });

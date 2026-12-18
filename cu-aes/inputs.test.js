@@ -134,6 +134,13 @@ test("an Unavailable column in the faculty file is used instead of the survey", 
     assert.ok(!result.recommendations.some((r) => r.includes('"Unavailable" column')));
 });
 
+test("Max Fall and Max Spring columns in the faculty file are passed through", () => {
+    const withColumn = csv("faculty.csv", [["Name", "uGrad TC", "Max Fall", "Max Spring"], ["ADAMS, ANN", 1, 2, 1], ["BAKER, BOB", 2, "", ""], ["CRUMB, CY", 1, "", ""]]);
+    const result = read(survey, withColumn, courses, limits);
+    const none = { Fall: Infinity, Spring: Infinity };
+    assert.deepEqual(buildData(result.tables).data.faculty.map((f) => f.maxSemesterTC), [{ Fall: 2, Spring: 1 }, none, none]);
+});
+
 test("the semester is read from the course name, unless the courses file has a Semester column", () => {
     assert.deepEqual(all.tables.courses.map((c) => c.semester), ["Fall", "Spring", "Fall", "Fall and Spring", "Fall and Spring", ""]);
     const withSemester = csv("courses.csv", [["Course", "Min TC", "Max TC", "TC Per Split", "Max TC per Faculty", "Semester"], ["Fall - ASEN 1000: Alpha", 1, 1, 1, 1, "Spring"]]);

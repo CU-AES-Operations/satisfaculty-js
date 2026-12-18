@@ -50,7 +50,8 @@
             <p>TC means teaching credits. These rules always hold:</p>
             <ul>
                 <li>each course is taught between its Min TC and its Max TC;</li>
-                <li>nobody teaches more than 3 TC in one semester (a year-long course counts half in each);</li>
+                <li>nobody teaches more in a semester than their <a href="#faculty">Max Fall or Max Spring</a>,
+                    if they have one (a year-long course counts half in each);</li>
                 <li>unavailable semesters, forced and banned assignments, limits, and locked rows are respected.</li>
             </ul>
             <p>Among the assignments that follow the rules, these goals are met in order. Each one is settled
@@ -60,7 +61,7 @@
                 <li>The least TC in courses that the person teaching did not rank.</li>
                 <li>The least TC at the worst rank anyone gave, then the next worst, and so on up to second choice.</li>
             </ol>
-            <p>If the rules contradict each other (say, more forced teaching than a semester allows), there is no
+            <p>If the rules contradict each other (say, more forced teaching than a person's Max Fall allows), there is no
                 result and the page reports that the problem is infeasible.</p>
         </section>
 
@@ -86,6 +87,9 @@
                 <tr><td>Max TC</td></tr>
                 <tr><td>Unavailable</td><td>Blank, <i>Fall</i>, <i>Spring</i>, or <i>Fall and Spring</i>: semesters in
                     which the person does not teach.</td></tr>
+                <tr><td>Max Fall</td><td rowspan="2">Optional. The most TC the person teaches in that semester.
+                    Blank means no limit. To split a load of 4 TC evenly, enter 2 in both.</td></tr>
+                <tr><td>Max Spring</td></tr>
             </table>
         </section>
 
