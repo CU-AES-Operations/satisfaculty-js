@@ -143,6 +143,21 @@ test("a tab with merged cells is refused rather than damaged", () => {
     assert.throws(() => writeAssignments(XLSX, before, [solved("A", "Ann")], FACULTY), /merged cells/);
 });
 
+test("formulas are refused in the assignments tab, and warned about in the other tabs", () => {
+    const formula = { t: "n", v: 2, f: "C2*2" };
+    const inTab = workbook([["Course", "Faculty", "Sections", "Double"], ["A", "Ann", 1, formula]]);
+    assert.throws(() => writeAssignments(XLSX, inTab, [solved("A", "Ann")], FACULTY), /formulas/);
+
+    const book = XLSX.read(workbook([["Course", "Faculty"], ["A", "Ann"]]), { type: "array" });
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Total", { t: "n", v: 1, f: "SUM(assignments!C:C)" }]]), "summary");
+    const elsewhere = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+    const { bytes, warnings } = writeAssignments(XLSX, elsewhere, [solved("A", "Ann", 2)], FACULTY);
+    assert.match(warnings[0], /^Formulas in other tabs \(summary\) may show old results/);
+    assert.equal(XLSX.read(bytes, { type: "array" }).Sheets.summary.B1.f, "SUM(assignments!C:C)");
+
+    assert.deepEqual(writeAssignments(XLSX, workbook([["Course", "Faculty"], ["A", "Ann"]]), [solved("A", "Ann")], FACULTY).warnings, []);
+});
+
 test("the written workbook reads back as locked assignments", () => {
     const { bytes } = writeAssignments(XLSX, workbook(), [solved("Fall A", "Ann", 1, "x"), solved("Spring B", "")], ["Ann", "Bob"]);
     const tables = readTables(XLSX, [{ name: "book.xlsx", bytes }]);

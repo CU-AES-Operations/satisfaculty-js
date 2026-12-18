@@ -78,7 +78,8 @@ function cellXml(ref, style, value) {
 }
 
 // XLSX is the SheetJS library; bytes is the workbook file; rows is the result (see solve.js).
-// Returns { bytes, removed }: the updated file, and the rows deleted from the tab as [{ course, faculty }].
+// Returns { bytes, removed, warnings }: the updated file, the rows deleted from the tab as [{ course, faculty }],
+// and what the person downloading it should be told.
 export function writeAssignments(XLSX, bytes, rows, facultyNames) {
     const { decode_range, encode_range, encode_col, decode_col } = XLSX.utils;
     const zip = XLSX.CFB.read(bytes, { type: "array" });
@@ -209,8 +210,17 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
     range.e.r = Math.max(lastRow, headerRow) - 1;
     xml = xml.replace(/<dimension\b[^>]*\/>/, `<dimension ref="${encode_range(range)}"/>`);
     write(path, xml);
+
+    // Formulas in the other tabs are kept as they are, together with the results stored with them.
+    const warnings = [];
+    const withFormulas = book.SheetNames.filter((tab) => tab !== name && Object.values(book.Sheets[tab]).some((cell) => cell?.f !== undefined));
+    if (withFormulas.length > 0) {
+        warnings.push(`Formulas in other tabs (${withFormulas.join(", ")}) may show old results until the spreadsheet recalculates ` +
+            `(in Excel: Ctrl+Alt+F9). Check any that point at a single cell of the ${name} tab: its rows may have moved.`);
+    }
     return {
         bytes: new Uint8Array(XLSX.CFB.write(zip, { fileType: "zip", type: "array", compression: true })),
         removed: plan.deletes.map(({ course, faculty }) => ({ course, faculty })),
+        warnings,
     };
 }

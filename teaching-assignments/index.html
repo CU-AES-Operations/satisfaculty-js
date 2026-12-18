@@ -144,11 +144,10 @@
         $("note").replaceChildren();
         if (workbooks.length === 1) {
             try {
-                const { bytes, removed } = writeAssignments(XLSX, new Uint8Array(workbooks[0].bytes), result, data.faculty.map((person) => person.name));
+                const { bytes, removed, warnings } = writeAssignments(XLSX, new Uint8Array(workbooks[0].bytes), result, data.faculty.map((person) => person.name));
                 links.unshift(link("workbook", workbooks[0].name.split("/").pop(), bytes, xlsxType));
-                if (removed.length) {
-                    $("note").append("Rows removed from the assignments tab: " + removed.map((r) => `${r.course} (${r.faculty || "untaught"})`).join("; "));
-                }
+                if (removed.length) warnings.push("Rows removed from the assignments tab: " + removed.map((r) => `${r.course} (${r.faculty || "untaught"})`).join("; "));
+                $("note").append(warnings.join(" "));
             } catch (error) {
                 $("note").append("The workbook cannot be downloaded: " + error.message);
             }
