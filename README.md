@@ -25,6 +25,9 @@ npm test
 node run/assign.js examples/anonymized-ay26-27/anonymized-ay26-27.xlsx
 ```
 
+The command-line run writes `assignments.csv` and puts the result into the assignments tab of the workbook it
+was given, in place. Run it on a copy of the example workbook to keep the committed one unchanged.
+
 Real faculty data must never be committed. Keep it in `data/`, which is gitignored.
 
 ## Deployment and library versions
