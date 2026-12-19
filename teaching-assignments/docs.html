@@ -52,7 +52,7 @@
                 <li>each course is taught between its Min TC and its Max TC;</li>
                 <li>nobody teaches more in a semester than their <a href="#faculty">Max Fall or Max Spring</a>,
                     if they have one (a year-long course counts half in each);</li>
-                <li>unavailable semesters, forced and banned assignments, limits, and locked rows are respected.</li>
+                <li>forced and banned assignments, limits, and locked rows are respected.</li>
             </ul>
             <p>Among the assignments that follow the rules, these goals are met in order. Each one is settled
                 before the next is considered, so a later goal never makes an earlier one worse.</p>
@@ -85,10 +85,9 @@
                 <tr><td>Min TC</td><td rowspan="2">The person's load for the year, as a range; make them equal for a
                     fixed load. A load outside the range is possible, but it is the first thing the solver avoids.</td></tr>
                 <tr><td>Max TC</td></tr>
-                <tr><td>Unavailable</td><td>Blank, <i>Fall</i>, <i>Spring</i>, or <i>Fall and Spring</i>: semesters in
-                    which the person does not teach.</td></tr>
                 <tr><td>Max Fall</td><td rowspan="2">Optional. The most TC the person teaches in that semester.
-                    Blank means no limit. To split a load of 4 TC evenly, enter 2 in both.</td></tr>
+                    Blank means no limit. Enter 0 for a semester in which the person does not teach (a sabbatical,
+                    say). To split a load of 4 TC evenly, enter 2 in both.</td></tr>
                 <tr><td>Max Spring</td></tr>
             </table>
         </section>

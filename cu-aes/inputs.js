@@ -94,16 +94,17 @@ export function readCuAesTables(XLSX, files) {
     const warnings = [];
 
     // Faculty: the undergraduate TC is both the minimum and the maximum, unless those columns exist.
-    // Unavailability comes from the faculty file's Unavailable column if it has one, otherwise from the survey.
+    // A semester that a person is away gets a cap of 0. That comes from the faculty file if it has Max Fall and
+    // Max Spring columns (or the deprecated Unavailable column), otherwise from the survey.
     const hasMinMax = "min tc" in found.faculty[0] && "max tc" in found.faculty[0];
-    const hasUnavailable = "unavailable" in found.faculty[0];
+    const hasCaps = ["max fall", "max spring", "unavailable"].some((column) => column in found.faculty[0]);
     const faculty = found.faculty.filter((row) => text(row.name)).map((row) => ({
         name: text(row.name),
         "min tc": hasMinMax ? row["min tc"] : row["ugrad tc"],
         "max tc": hasMinMax ? row["max tc"] : row["ugrad tc"],
-        unavailable: text(row.unavailable),
         "max fall": row["max fall"] ?? "",
         "max spring": row["max spring"] ?? "",
+        unavailable: text(row.unavailable),  // DEPRECATED 2026-12-18: delete with the Unavailable column in src/inputs.js
     }));
     const facultyByName = new Map(faculty.map((person) => [person.name, person]));
 
@@ -137,8 +138,10 @@ export function readCuAesTables(XLSX, files) {
             if (!found.preferences) warnings.push(`survey: no response from ${person.name} (every course counts as unranked)`);
             continue;
         }
-        if (!hasUnavailable) {
-            person.unavailable = ["Fall", "Spring"].filter((s) => text(response["q sabbatical/dtl"]).includes(s)).join(" and ");
+        if (!hasCaps) {
+            for (const semester of ["Fall", "Spring"]) {
+                if (text(response["q sabbatical/dtl"]).includes(semester)) person[`max ${semester.toLowerCase()}`] = 0;
+            }
         }
         if (found.preferences) continue;
 
@@ -174,7 +177,7 @@ export function readCuAesTables(XLSX, files) {
     const named = (table, word) => fileOf[table] && fileOf[table].toLowerCase().includes(word);
     if (!named("faculty", "faculty")) recommend(`name the faculty file or tab "faculty" (now "${fileOf.faculty}")`);
     if (!hasMinMax) recommend('add "Min TC" and "Max TC" columns to the faculty table; for now "uGrad TC" is used for both');
-    if (!hasUnavailable) recommend('add an "Unavailable" column to the faculty table (blank, "Fall", "Spring", or "Fall and Spring"); for now it is read from the survey');
+    if (!hasCaps) recommend('add "Max Fall" and "Max Spring" columns to the faculty table (0 for a semester the person is away); for now that is read from the survey');
     if (!hasSemester) recommend('add a "Semester" column to the courses table; for now the semester is read from each course name');
     if (!found.preferences) recommend('provide a "preferences" table with columns Faculty, Course, Rank; for now ranks are worked out from the raw survey export, keeping each person\'s latest response');
     if (found.forced && !named("forced", "forced")) recommend(`rename "${fileOf.forced}" to "forced"`);

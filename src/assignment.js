@@ -4,7 +4,7 @@
 // (an integer). One section of course c is worth c.tcPerSection teaching credits (TC).
 //
 // Input data (built from the spreadsheets by inputs.js):
-//   faculty: [{ name, minTC, maxTC, unavailable: ["Fall"], preferences: { courseName: rank },
+//   faculty: [{ name, minTC, maxTC, preferences: { courseName: rank },
 //               maxSemesterTC: { Fall, Spring } }]     this person's own cap on each semester (Infinity: none)
 //   courses: [{ name, minTC, maxTC, tcPerSection, maxTCPerFaculty, semesters: ["Fall", "Spring"] }]
 //   forced:  [{ faculty, course, sections }]
@@ -76,6 +76,7 @@ export const CoverCourses = () => ({
 
 // Nobody teaches more than their own cap on a semester (maxSemesterTC), if they have one:
 // 2 on both makes a 4 TC load 2 and 2, not 3 and 1. A year-long course counts half in each semester.
+// A cap of 0 is for a semester the person is away (e.g. sabbatical): they teach nothing that touches it.
 export const SemesterLoad = () => ({
     name: "Semester load",
     apply(m) {
@@ -85,23 +86,13 @@ export const SemesterLoad = () => ({
                 m.data.courses.forEach((course, c) => {
                     if (course.semesters.includes(semester)) {
                         terms.push([m.y[f][c], course.tcPerSection / course.semesters.length]);
+                        // Away: also close the variable, so that a lock on it is reported (see Locked).
+                        if (person.maxSemesterTC[semester] === 0) m.problem.vars[m.y[f][c]].hi = 0;
                     }
                 });
                 m.problem.addConstraint(`${semester} load of ${person.name}`, terms, -Infinity, person.maxSemesterTC[semester] + EPS);
             });
         }
-    },
-});
-
-// People who are away for a semester (e.g. sabbatical) teach nothing that touches it.
-export const Unavailable = () => ({
-    name: "Unavailable semesters",
-    apply(m) {
-        m.data.faculty.forEach((person, f) => {
-            m.data.courses.forEach((course, c) => {
-                if (course.semesters.some((s) => person.unavailable.includes(s))) m.problem.vars[m.y[f][c]].hi = 0;
-            });
-        });
     },
 });
 

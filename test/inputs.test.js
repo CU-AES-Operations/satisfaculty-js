@@ -10,7 +10,7 @@ const csvFile = (name, text) => ({ name, bytes: Buffer.from(text) });
 
 // Rows as readTables returns them: column names lower-cased.
 const tables = (more = {}) => ({
-    faculty: [{ name: "Ann", "min tc": 0, "max tc": 2, unavailable: "Fall and Spring" }, { name: "Bob", "min tc": 0, "max tc": 0, unavailable: "" }],
+    faculty: [{ name: "Ann", "min tc": 0, "max tc": 2, "max fall": 0, "max spring": 0 }, { name: "Bob", "min tc": 0, "max tc": 0 }],
     courses: [
         { course: "Fall A", "min tc": 1, "max tc": 1, "tc per split": 0.333333, "max tc per faculty": 0.333333333, semester: "Fall" },
         { course: "Spring B", "min tc": 0, "max tc": 1, "tc per split": 1, "max tc per faculty": 1, semester: "spring" },
@@ -22,14 +22,25 @@ const tables = (more = {}) => ({
 test("tables become model data", () => {
     const { data, warnings } = buildData(tables());
     assert.deepEqual(warnings, []);
-    assert.deepEqual(data.faculty[0], { name: "Ann", minTC: 0, maxTC: 2, unavailable: ["Fall", "Spring"], maxSemesterTC: { Fall: Infinity, Spring: Infinity }, preferences: { "Fall A": 2 } });
+    assert.deepEqual(data.faculty[0], { name: "Ann", minTC: 0, maxTC: 2, maxSemesterTC: { Fall: 0, Spring: 0 }, preferences: { "Fall A": 2 } });
     assert.deepEqual(data.courses[1].semesters, ["Spring"]);
     assert.deepEqual([data.forced, data.banned, data.limits, data.locked], [[], [], [], []]);
 });
 
-test("someone unavailable both semesters who must still teach is reported", () => {
-    const faculty = [{ name: "Ann", "min tc": 1, "max tc": 2, unavailable: "Fall, Spring" }, { name: "Bob", "min tc": 1, "max tc": 1, unavailable: "Fall" }];
-    assert.deepEqual(buildData(tables({ faculty })).warnings, ["Ann is unavailable both semesters but has a Min TC of 1"]);
+test("someone whose semester caps leave no room for their Min TC is reported", () => {
+    const faculty = [{ name: "Ann", "min tc": 1, "max tc": 2, "max fall": 0, "max spring": 0 }, { name: "Bob", "min tc": 1, "max tc": 1, "max fall": 0, "max spring": "" }];
+    assert.deepEqual(buildData(tables({ faculty })).warnings, ["Ann has a Min TC of 1, but their Max Fall and Max Spring allow only 0"]);
+});
+
+// DEPRECATED 2026-12-18: delete this test with the Unavailable column, after 2027-01-18.
+test("the deprecated Unavailable column is read as caps of 0, with a warning", () => {
+    const faculty = [{ name: "Ann", "min tc": 0, "max tc": 2, unavailable: "Fall", "max fall": 2, "max spring": 2 }, { name: "Bob", "min tc": 0, "max tc": 0, unavailable: "Fall and Spring" }];
+    const { data, warnings } = buildData(tables({ faculty }));
+    assert.deepEqual(data.faculty.map((f) => f.maxSemesterTC), [{ Fall: 0, Spring: 2 }, { Fall: 0, Spring: 0 }]);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /"Unavailable" column of the faculty table is deprecated/);
+    faculty.forEach((row) => { row.unavailable = ""; });  // a column with nothing in it is not worth a warning
+    assert.deepEqual(buildData(tables({ faculty })).warnings, []);
 });
 
 test("TC typed as 0.333333 is read as exactly one third", () => {

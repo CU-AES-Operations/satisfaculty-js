@@ -162,7 +162,7 @@ test("the written workbook reads back as locked assignments", () => {
     const { bytes } = writeAssignments(XLSX, workbook(), [solved("Fall A", "Ann", 1, "x"), solved("Spring B", "")], ["Ann", "Bob"]);
     const tables = readTables(XLSX, [{ name: "book.xlsx", bytes }]);
     Object.assign(tables, {
-        faculty: [{ name: "Ann", "min tc": 0, "max tc": 2, unavailable: "" }, { name: "Bob", "min tc": 0, "max tc": 0, unavailable: "" }],
+        faculty: [{ name: "Ann", "min tc": 0, "max tc": 2 }, { name: "Bob", "min tc": 0, "max tc": 0 }],
         courses: [
             { course: "Fall A", "min tc": 1, "max tc": 1, "tc per split": 1, "max tc per faculty": 1, semester: "Fall" },
             { course: "Spring B", "min tc": 0, "max tc": 1, "tc per split": 1, "max tc per faculty": 1, semester: "Spring" },
@@ -178,7 +178,7 @@ test("the blank template, once filled in, is read as the input tables and takes 
     assert.deepEqual(book.SheetNames, ["faculty", "courses", "preferences", "forced", "banned", "limits"]);
     const fill = (tab, row) => XLSX.utils.sheet_add_aoa(book.Sheets[tab], [row], { origin: -1 });
     fill("faculty", ["Ann", 1, 1, ""]);
-    fill("faculty", ["Bob", 0, 1, "Fall"]);
+    fill("faculty", ["Bob", 0, 1, 0, ""]);
     fill("courses", ["Fall A", 1, 1, 1, 1, "Fall"]);
     fill("preferences", ["Ann", "Fall A", 1]);
     fill("forced", ["Ann", "Fall A", 1]);
@@ -189,7 +189,7 @@ test("the blank template, once filled in, is read as the input tables and takes 
     const { data, warnings } = buildData(readTables(XLSX, [{ name: "template.xlsx", bytes }]));
     assert.deepEqual(warnings, []);
     assert.deepEqual(data.courses, [{ name: "Fall A", minTC: 1, maxTC: 1, tcPerSection: 1, maxTCPerFaculty: 1, semesters: ["Fall"] }]);
-    assert.deepEqual(data.faculty[1], { name: "Bob", minTC: 0, maxTC: 1, unavailable: ["Fall"], maxSemesterTC: { Fall: Infinity, Spring: Infinity }, preferences: {} });
+    assert.deepEqual(data.faculty[1], { name: "Bob", minTC: 0, maxTC: 1, maxSemesterTC: { Fall: 0, Spring: Infinity }, preferences: {} });
     assert.deepEqual([data.forced.length, data.banned.length, data.limits.length], [1, 1, 1]);
 
     const written = writeAssignments(XLSX, bytes, [solved("Fall A", "Ann")], ["Ann", "Bob"]);

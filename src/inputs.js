@@ -3,10 +3,13 @@
 // Seven tables, each either a tab in a workbook or a file of its own (.xlsx or .csv).
 // A table is recognized by its tab name or, failing that, its file name:
 //
-//   faculty      Name, Min TC, Max TC, Unavailable, Max Fall, Max Spring
-//                                                        (Unavailable: blank, "Fall", "Spring", or "Fall and Spring".
-//                                                         Max Fall, Max Spring: optional columns; the most TC the
-//                                                         person teaches in that semester. Blank: no cap)
+//   faculty      Name, Min TC, Max TC, Max Fall, Max Spring
+//                                                        (Max Fall, Max Spring: optional columns; the most TC the
+//                                                         person teaches in that semester. Blank: no cap.
+//                                                         0: the person is away that semester.
+//                                                         DEPRECATED 2026-12-18: an Unavailable column ("Fall",
+//                                                         "Spring", or "Fall and Spring") is still read as caps
+//                                                         of 0, with a warning. Delete it after 2027-01-18.)
 //   courses      Course, Min TC, Max TC, TC Per Split, Max TC per Faculty, Semester
 //                                                        (Semester: "Fall", "Spring", or "Fall and Spring")
 //   preferences  Faculty, Course, Rank                   (1 = first choice; ties share a rank;
@@ -32,7 +35,7 @@
 
 // The column names of the tables that staff fill in: what the blank template holds (see workbook.js).
 export const COLUMNS = {
-    faculty: ["Name", "Min TC", "Max TC", "Unavailable", "Max Fall", "Max Spring"],
+    faculty: ["Name", "Min TC", "Max TC", "Max Fall", "Max Spring"],
     courses: ["Course", "Min TC", "Max TC", "TC Per Split", "Max TC per Faculty", "Semester"],
     preferences: ["Faculty", "Course", "Rank"],
     forced: ["Faculty", "Course", "Sections"],
@@ -106,21 +109,32 @@ export function buildData(tables) {
     for (const column of ["Min TC", "Max TC"]) {
         if (!(column.toLowerCase() in tables.faculty[0])) throw new Error(`The faculty table needs a "${column}" column`);
     }
+    // DEPRECATED 2026-12-18: the Unavailable column, replaced by a 0 in Max Fall or Max Spring. A semester named
+    // there is still read as a cap of 0. Delete this after 2027-01-18 (see "Deprecated" in AGENTS.md).
+    const away = (row, semester) => semesters(text(row, "unavailable")).includes(semester);
+    if (tables.faculty.some((row) => text(row, "unavailable"))) {
+        warnings.push('The "Unavailable" column of the faculty table is deprecated and will stop being read: ' +
+            'enter 0 in "Max Fall" or "Max Spring" instead');
+    }
     const faculty = tables.faculty.filter((row) => text(row, "name")).map((row) => {
         const name = text(row, "name");
-        const cap = (column) => (text(row, column) === "" ? Infinity : number(row, column, name));
+        const cap = (semester) => {
+            const column = `max ${semester.toLowerCase()}`;
+            if (away(row, semester)) return 0;
+            return text(row, column) === "" ? Infinity : number(row, column, name);
+        };
         return {
             name,
             minTC: number(row, "min tc", name),
             maxTC: number(row, "max tc", name),
-            unavailable: semesters(text(row, "unavailable")),
-            maxSemesterTC: { Fall: cap("max fall"), Spring: cap("max spring") },
+            maxSemesterTC: { Fall: cap("Fall"), Spring: cap("Spring") },
             preferences: {},
         };
     });
     for (const person of faculty) {
-        if (person.unavailable.length === 2 && person.minTC > 0) {
-            warnings.push(`${person.name} is unavailable both semesters but has a Min TC of ${person.minTC}`);
+        const most = person.maxSemesterTC.Fall + person.maxSemesterTC.Spring;
+        if (most < person.minTC) {
+            warnings.push(`${person.name} has a Min TC of ${person.minTC}, but their Max Fall and Max Spring allow only ${most}`);
         }
     }
 

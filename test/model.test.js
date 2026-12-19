@@ -9,7 +9,7 @@ const highs = await loadHighs();
 
 // A person who must teach exactly `tc`; a 1-TC-per-section course that needs exactly `tc`.
 const person = (name, tc, more = {}) => ({
-    name, minTC: tc, maxTC: tc, unavailable: [], maxSemesterTC: { Fall: Infinity, Spring: Infinity }, preferences: {}, ...more,
+    name, minTC: tc, maxTC: tc, maxSemesterTC: { Fall: Infinity, Spring: Infinity }, preferences: {}, ...more,
 });
 const course = (name, tc, more = {}) => ({
     name, minTC: tc, maxTC: tc, tcPerSection: 1, maxTCPerFaculty: tc,
@@ -103,17 +103,17 @@ test("a person's own caps on Fall and Spring decide how 4 TC is split", () => {
     assert.deepEqual(split({ maxSemesterTC: { Fall: 1, Spring: Infinity } }), [1, 3]);
 });
 
-test("a person does not teach in a semester they are unavailable", () => {
+test("a cap of 0 keeps a person out of that semester", () => {
     const r = solve({
-        faculty: [person("Ann", 1, { unavailable: ["Fall"], preferences: { "Fall A": 1 } }), person("Bob", 1)],
+        faculty: [person("Ann", 1, { maxSemesterTC: { Fall: 0, Spring: Infinity }, preferences: { "Fall A": 1 } }), person("Bob", 1)],
         courses: [course("Fall A", 1), course("Spring B", 1)],
     });
     assert.deepEqual(r.teaches("Ann"), ["Spring B"]);
 });
 
-test("a year-long course is off limits to someone unavailable for either semester", () => {
+test("a year-long course is off limits to someone with a cap of 0 on either semester", () => {
     const r = solve({
-        faculty: [person("Ann", 1, { unavailable: ["Spring"] }), person("Bob", 1)],
+        faculty: [person("Ann", 1, { maxSemesterTC: { Fall: Infinity, Spring: 0 } }), person("Bob", 1)],
         courses: [course("Fall and Spring Y", 1), course("Fall A", 1)],
     });
     assert.deepEqual(r.teaches("Ann"), ["Fall A"]);
@@ -233,6 +233,12 @@ test("a lock that another rule forbids is an error", () => {
         faculty: [person("Ann", 1)],
         courses: [course("Fall A", 1)],
         banned: [{ faculty: "Ann", course: "Fall A" }],
+        locked: [{ faculty: "Ann", course: "Fall A", sections: 1 }],
+    }), /Locked: Ann cannot teach 1 section\(s\) of Fall A; the other rules allow 0 to 0/);
+    // The same when Ann is away in the Fall (a cap of 0).
+    assert.throws(() => solve({
+        faculty: [person("Ann", 1, { maxSemesterTC: { Fall: 0, Spring: Infinity } })],
+        courses: [course("Fall A", 1)],
         locked: [{ faculty: "Ann", course: "Fall A", sections: 1 }],
     }), /Locked: Ann cannot teach 1 section\(s\) of Fall A; the other rules allow 0 to 0/);
 });

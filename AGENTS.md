@@ -95,6 +95,14 @@ small hand-built case with a known answer is the preferred kind (see `test/model
 **Pushing to `master` deploys.** GitHub Actions runs the tests and, if they pass, publishes the site to
 satisfaculty.com. Treat a push to `master` as a release.
 
+## Deprecated, to be deleted
+
+**The faculty table's Unavailable column** was deprecated on 2026-12-18. A 0 in Max Fall or Max Spring does
+the same thing. The column is still read, as caps of 0 and with a warning, so that older workbooks keep
+working. If it is still there after **2027-01-18**, delete it completely and tell the user: everything
+marked `DEPRECATED 2026-12-18` in `src/inputs.js`, `cu-aes/inputs.js`, `test/inputs.test.js` and
+`cu-aes/inputs.test.js`. The staff docs no longer mention the column. Then remove this note.
+
 ## Adding course scheduling
 
 When scheduling is added, follow the same shape: a model file beside `src/assignment.js`, a rules file

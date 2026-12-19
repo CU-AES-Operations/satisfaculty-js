@@ -75,7 +75,7 @@ test("Min TC and Max TC columns are used when the faculty file has them", () => 
 test("the latest response is used, whatever its place in the file", () => {
     const ann = all.tables.preferences.filter((p) => p.faculty === "ADAMS, ANN");
     assert.equal(ann.find((p) => p.course === "Fall - ASEN 1000: Alpha").rank, 1);
-    assert.equal(all.tables.faculty[0].unavailable, "Spring");
+    assert.deepEqual([all.tables.faculty[0]["max fall"], all.tables.faculty[0]["max spring"]], ["", 0]);  // away in the Spring
 });
 
 test("survey answers are matched to courses despite notes and punctuation", () => {
@@ -97,7 +97,7 @@ test("people and responses that do not line up are reported", () => {
     const has = (text) => all.warnings.some((w) => w.includes(text));
     assert.ok(has('"DOE, DEE" is not in the faculty list'));
     assert.ok(has("no response from CRUMB, CY"));
-    assert.equal(all.tables.faculty[1].unavailable, "Fall and Spring");
+    assert.deepEqual([all.tables.faculty[1]["max fall"], all.tables.faculty[1]["max spring"]], [0, 0]);
 });
 
 test("forcings are matched to the course list; a missing bannings file stays missing", () => {
@@ -121,24 +121,27 @@ test("a preferences file replaces the survey's rankings", () => {
     const both = read(survey, faculty, courses, limits, preferences);
     assert.deepEqual(both.tables.preferences, expected);
     assert.equal(both.tables.banned, undefined);                    // not taken for the bannings
-    assert.equal(both.tables.faculty[0].unavailable, "Spring");     // still read from the survey
+    assert.equal(both.tables.faculty[0]["max spring"], 0);          // still read from the survey
     assert.ok(both.warnings.some((w) => w.includes("survey's rankings are ignored")));
     assert.ok(!both.warnings.some((w) => w.includes("no response from")));
     assert.ok(!both.recommendations.some((r) => r.includes('"preferences" table')));
 });
 
-test("an Unavailable column in the faculty file is used instead of the survey", () => {
-    const withColumn = csv("faculty.csv", [["Name", "uGrad TC", "Unavailable"], ["ADAMS, ANN", 1, "Fall"], ["BAKER, BOB", 2, ""], ["CRUMB, CY", 1, ""]]);
-    const result = read(survey, withColumn, courses, limits);
-    assert.deepEqual(result.tables.faculty.map((f) => f.unavailable), ["Fall", "", ""]);
-    assert.ok(!result.recommendations.some((r) => r.includes('"Unavailable" column')));
+test("Max Fall and Max Spring columns in the faculty file are used instead of the survey", () => {
+    // In the survey Ann is away in the Spring; the faculty file says the Fall, and caps her Spring at 2.
+    const withColumns = csv("faculty.csv", [["Name", "uGrad TC", "Max Fall", "Max Spring"], ["ADAMS, ANN", 1, 0, 2], ["BAKER, BOB", 2, "", ""], ["CRUMB, CY", 1, "", ""]]);
+    const result = read(survey, withColumns, courses, limits);
+    const none = { Fall: Infinity, Spring: Infinity };
+    assert.deepEqual(buildData(result.tables).data.faculty.map((f) => f.maxSemesterTC), [{ Fall: 0, Spring: 2 }, none, none]);
+    assert.ok(!result.recommendations.some((r) => r.includes('"Max Fall" and "Max Spring" columns')));
 });
 
-test("Max Fall and Max Spring columns in the faculty file are passed through", () => {
-    const withColumn = csv("faculty.csv", [["Name", "uGrad TC", "Max Fall", "Max Spring"], ["ADAMS, ANN", 1, 2, 1], ["BAKER, BOB", 2, "", ""], ["CRUMB, CY", 1, "", ""]]);
-    const result = read(survey, withColumn, courses, limits);
-    const none = { Fall: Infinity, Spring: Infinity };
-    assert.deepEqual(buildData(result.tables).data.faculty.map((f) => f.maxSemesterTC), [{ Fall: 2, Spring: 1 }, none, none]);
+// DEPRECATED 2026-12-18: delete this test with the Unavailable column, after 2027-01-18.
+test("the deprecated Unavailable column in the faculty file is still used instead of the survey", () => {
+    const withColumn = csv("faculty.csv", [["Name", "uGrad TC", "Unavailable"], ["ADAMS, ANN", 1, "Fall"], ["BAKER, BOB", 2, ""], ["CRUMB, CY", 1, ""]]);
+    const { data, warnings } = buildData(read(survey, withColumn, courses, limits).tables);
+    assert.deepEqual(data.faculty[0].maxSemesterTC, { Fall: 0, Spring: Infinity });
+    assert.ok(warnings.some((w) => w.includes("deprecated")));
 });
 
 test("the semester is read from the course name, unless the courses file has a Semester column", () => {
@@ -157,7 +160,7 @@ test("the limits file is passed through, and may have no rows", () => {
 
 test("recommendations point toward the standard format", () => {
     const recommended = all.recommendations;
-    for (const text of ['"Min TC" and "Max TC"', '"Unavailable" column', '"Semester" column', '"preferences" table', 'rename "forcings.csv" to "forced"']) {
+    for (const text of ['"Min TC" and "Max TC"', '"Max Fall" and "Max Spring" columns', '"Semester" column', '"preferences" table', 'rename "forcings.csv" to "forced"']) {
         assert.ok(recommended.some((w) => w.includes(text)), text);
     }
 });
@@ -173,7 +176,7 @@ test("a missing file is an error", () => {
 test("the staff tables may be tabs in one workbook", () => {
     const workbook = XLSX.utils.book_new();
     const tab = (name, rows) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), name);
-    tab("faculty", [["Name", "uGrad TC", "Unavailable"], ["ADAMS, ANN", 1, "Fall"], ["BAKER, BOB", 1, ""]]);
+    tab("faculty", [["Name", "uGrad TC", "Max Fall", "Max Spring"], ["ADAMS, ANN", 1, 0, ""], ["BAKER, BOB", 1, "", ""]]);
     tab("courses", [["Course", "Min TC", "Max TC", "TC Per Split", "Max TC per Faculty"], ["Fall - ASEN 1000: Alpha", 1, 1, 1, 1], ["Spring - ASEN 2000: Beta", 1, 1, 1, 1]]);
     tab("survey", [SURVEY_COLUMNS, SURVEY_COLUMNS, SURVEY_COLUMNS, response({ "Q Name": "BAKER, BOB", "Q1 _1": "Fall - ASEN 1000: Alpha (180 cap)" })]);
     tab("forced", [["Faculty", "Course", "Sections"], ["ADAMS, ANN", "Spring - ASEN 2000: Beta (30 cap)", 1]]);
@@ -190,7 +193,7 @@ test("the staff tables may be tabs in one workbook", () => {
 
 test("the converted tables solve", async () => {
     const { data, warnings } = buildData(all.tables);
-    assert.deepEqual(warnings, ["BAKER, BOB is unavailable both semesters but has a Min TC of 2"]);
+    assert.deepEqual(warnings, ["BAKER, BOB has a Min TC of 2, but their Max Fall and Max Spring allow only 0"]);
     const { rows } = solveAssignment(await loadHighs(), data, constraints, objectives(data));
     const teaches = (name) => rows.filter((r) => r.faculty === name).map((r) => r.course);
     assert.deepEqual(teaches("ADAMS, ANN"), ["Fall - ASEN 1000: Alpha"]);   // Ann is away in the Spring

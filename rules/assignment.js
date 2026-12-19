@@ -1,13 +1,12 @@
 // Rules for teaching assignments: every constraint must hold; objectives are
 // optimized in the order listed (loads first, then the worst choices first).
 import {
-    UNRANKED, ranksWorstFirst, CoverCourses, SemesterLoad, Unavailable, Forced, Banned, Limits, Locked, MinimizeLoadDeviation, MinimizeRank,
+    UNRANKED, ranksWorstFirst, CoverCourses, SemesterLoad, Forced, Banned, Limits, Locked, MinimizeLoadDeviation, MinimizeRank,
 } from "../src/assignment.js";
 
 export const constraints = [
     CoverCourses(),
     SemesterLoad(),
-    Unavailable(),
     Forced(),
     Banned(),
     Limits(),
