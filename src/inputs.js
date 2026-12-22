@@ -1,7 +1,8 @@
 // Read the input spreadsheets and turn them into the data the model uses.
 //
 // Seven tables, each either a tab in a workbook or a file of its own (.xlsx or .csv).
-// A table is recognized by its tab name or, failing that, its file name:
+// A table is recognized by its tab name or, in a file with a single tab, failing that, by its file name.
+// In a workbook with several tabs, a tab whose name is not a table's (notes, say) is ignored:
 //
 //   faculty      Name, Min TC, Max TC, Max Fall, Max Spring
 //                                                        (Max Fall, Max Spring: optional columns; the most TC the
@@ -59,8 +60,11 @@ export function readTables(XLSX, files) {
         const workbook = isCsv
             ? XLSX.read(new TextDecoder().decode(file.bytes), { type: "string" })
             : XLSX.read(file.bytes, { type: "array" });
+        // Only a file with a single tab can be named after its table. Otherwise a workbook called
+        // "assignments.xlsx" would have every tab that is not a table read as the assignments.
+        const ownFile = workbook.SheetNames.length === 1;
         for (const sheetName of workbook.SheetNames) {
-            const table = tableNamed(sheetName) ?? tableNamed(file.name);
+            const table = tableNamed(sheetName) ?? (ownFile ? tableNamed(file.name) : undefined);
             if (!table) continue;
             if (tables[table]) throw new Error(`Found the "${table}" table twice (second time in ${file.name})`);
             const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: "" });

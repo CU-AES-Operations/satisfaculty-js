@@ -114,6 +114,18 @@ test("a table is recognized by its file name, ignoring capitals and extra column
     assert.deepEqual(read.faculty, [{ name: "Ann", "min tc": 1, "max tc": 2, notes: "hello" }]);
 });
 
+test("in a workbook with several tabs, a tab that is not a table is ignored whatever the file is called", () => {
+    const book = XLSX.utils.book_new();
+    const tab = (name, rows) => XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), name);
+    tab("faculty", [["Name", "Min TC", "Max TC"], ["Ann", 1, 2]]);
+    tab("policy notes", [["Something staff wrote down"], ["It is not a table"]]);
+    tab("assignments", [["Course", "Faculty", "Sections", "Lock"], ["Fall A", "Ann", 1, ""]]);
+    const bytes = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+    const read = readTables(XLSX, [{ name: "Teaching-Assignments.xlsx", bytes }]);
+    assert.deepEqual(Object.keys(read).sort(), ["assignments", "faculty"]);
+    assert.equal(read.assignments[0].course, "Fall A");
+});
+
 test("accented names in a csv file are read correctly", () => {
     const read = readTables(XLSX, [csvFile("faculty.csv", "Name,Min TC,Max TC\nJosé Núñez,1,2\n")]);
     assert.deepEqual(read.faculty, [{ name: "José Núñez", "min tc": 1, "max tc": 2 }]);
