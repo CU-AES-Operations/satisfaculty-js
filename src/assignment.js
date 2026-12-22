@@ -9,7 +9,8 @@
 //   courses: [{ name, minTC, maxTC, tcPerSection, maxTCPerFaculty, semesters: ["Fall", "Spring"] }]
 //   forced:  [{ faculty, course, sections }]
 //   banned:  [{ faculty, course }]
-//   limits:  [{ type: "offering" | "teaching", courses: [name], operator, limit }]
+//   limits:  [{ type: "offering" | "teaching" | "individual", faculty, courses: [name], operator, limit }]
+//                                                      faculty: who an individual limit is about ("" otherwise)
 //   locked:  [{ faculty, course, sections }]     faculty "" means the course is left untaught
 //
 // Constraints and objectives are small objects, as in satisfaculty:
@@ -169,12 +170,23 @@ export const TeachingLimit = (courses, operator, limit) => ({
     },
 });
 
+// TC that one named person teaches across a group of courses.
+export const IndividualLimit = (faculty, courses, operator, limit) => ({
+    name: `${faculty} teaches ${operator} ${limit} TC of ${courses.join(", ")}`,
+    apply(m) {
+        const cs = courses.map((name) => m.course(name));
+        m.problem.addConstraint(this.name, m.tc(m.faculty(faculty), cs), ...bounds(operator, limit));
+    },
+});
+
 // The limits listed in the input spreadsheet.
 export const Limits = () => ({
     name: "Limits on groups of courses",
     apply(m) {
-        for (const { type, courses, operator, limit } of m.data.limits) {
-            (type === "offering" ? OfferingLimit : TeachingLimit)(courses, operator, limit).apply(m);
+        for (const { type, faculty, courses, operator, limit } of m.data.limits) {
+            if (type === "offering") OfferingLimit(courses, operator, limit).apply(m);
+            if (type === "teaching") TeachingLimit(courses, operator, limit).apply(m);
+            if (type === "individual") IndividualLimit(faculty, courses, operator, limit).apply(m);
         }
     },
 });

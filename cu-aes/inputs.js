@@ -10,7 +10,7 @@
 //   courses                   Course, Min TC, Max TC, TC Per Split, Max TC per Faculty, Notes
 //   forcings                  Faculty, Course, Sections, Notes
 //   bannings (optional)       Faculty, Course
-//   limits                    Type, Courses, Operator, Limit   (standard format; may have no rows)
+//   limits                    Type, Faculty, Courses, Operator, Limit   (standard format; may have no rows)
 //   preferences (optional)    Faculty, Course, Rank   (standard format; replaces the survey's rankings)
 //   assignments (optional)    Course, Faculty, Sections, TC, Rank, Lock   (a previous result; standard format)
 

@@ -143,18 +143,22 @@
             <p>Rules about a group of courses.</p>
             <table>
                 <tr><td>Type</td><td><i>Offering</i>: the rule is about the total TC taught in the group.
-                    <i>Teaching</i>: it is about the TC that any one person teaches in the group.</td></tr>
+                    <i>Teaching</i>: it is about the TC that any one person teaches in the group.
+                    <i>Individual</i>: it is about the TC that the person named in the Faculty column teaches in the group.</td></tr>
+                <tr><td>Faculty</td><td>The person an <i>Individual</i> rule is about. Leave it blank for the other two types.</td></tr>
                 <tr><td>Courses</td><td>The courses in the group, separated by semicolons.</td></tr>
                 <tr><td>Operator</td><td><i>at most</i>, <i>at least</i>, or <i>exactly</i>.</td></tr>
                 <tr><td>Limit</td><td>A number of TC.</td></tr>
             </table>
-            <p>Two examples:</p>
+            <p>Three examples:</p>
             <table>
-                <tr><th>Type</th><th>Courses</th><th>Operator</th><th>Limit</th><th>Meaning</th></tr>
-                <tr><td>Offering</td><td>Fall - ABCD 3000; Spring - ABCD 3000</td><td>exactly</td><td>1</td>
+                <tr><th>Type</th><th>Faculty</th><th>Courses</th><th>Operator</th><th>Limit</th><th>Meaning</th></tr>
+                <tr><td>Offering</td><td></td><td>Fall - ABCD 3000; Spring - ABCD 3000</td><td>exactly</td><td>1</td>
                     <td>The course runs once in the year, in either semester. Give both rows a Min TC of 0 in the courses tab.</td></tr>
-                <tr><td>Teaching</td><td>Fall - ABCD 4900; Spring - ABCD 4900</td><td>at most</td><td>1</td>
+                <tr><td>Teaching</td><td></td><td>Fall - ABCD 4900; Spring - ABCD 4900</td><td>at most</td><td>1</td>
                     <td>Nobody teaches more than 1 TC of it in the year.</td></tr>
+                <tr><td>Individual</td><td>LASTNAME, FIRSTNAME</td><td>Fall - ABCD 4900; Spring - ABCD 4900</td><td>at most</td><td>1</td>
+                    <td>This person teaches no more than 1 TC of it in the year. Others may teach more.</td></tr>
             </table>
         </section>
 

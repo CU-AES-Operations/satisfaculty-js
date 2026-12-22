@@ -16,9 +16,11 @@
 //                                                         there may be any number of choices)
 //   forced       Faculty, Course, Sections               (optional table)
 //   banned       Faculty, Course                         (optional table)
-//   limits       Type, Courses, Operator, Limit          (optional table; limits on a group of courses)
+//   limits       Type, Faculty, Courses, Operator, Limit (optional table; limits on a group of courses)
 //                                                        Type "Offering": total TC offered in the group, e.g. == 1
 //                                                        Type "Teaching": TC any one person teaches in the group
+//                                                        Type "Individual": TC the person named in Faculty teaches
+//                                                        in the group. Faculty is blank for the other two types.
 //                                                        Courses: names separated by ";"
 //                                                        Operator: "at most", "at least", or "exactly"
 //   assignments  Course, Faculty, Sections, Lock         (optional table: a previous result, as downloaded.
@@ -40,7 +42,7 @@ export const COLUMNS = {
     preferences: ["Faculty", "Course", "Rank"],
     forced: ["Faculty", "Course", "Sections"],
     banned: ["Faculty", "Course"],
-    limits: ["Type", "Courses", "Operator", "Limit"],
+    limits: ["Type", "Faculty", "Courses", "Operator", "Limit"],
 };
 
 // "preferences" comes first so that a file called faculty_preferences.csv is read as preferences,
@@ -176,11 +178,15 @@ export function buildData(tables) {
     const limits = (tables.limits ?? []).filter((row) => text(row, "courses")).map((row) => {
         const limit = {
             type: text(row, "type").toLowerCase(),
+            faculty: text(row, "faculty"),
             courses: text(row, "courses").split(";").map((name) => name.trim()).filter((name) => name),
             operator: OPERATORS[text(row, "operator").toLowerCase()],
             limit: number(row, "limit", "limits"),
         };
-        if (!["offering", "teaching"].includes(limit.type)) throw new Error(`limits: Type must be Offering or Teaching, not "${text(row, "type")}"`);
+        if (!["offering", "teaching", "individual"].includes(limit.type)) throw new Error(`limits: Type must be Offering, Teaching, or Individual, not "${text(row, "type")}"`);
+        // Only an Individual limit is about one person. A name on another type would be silently ignored, so refuse it.
+        if (limit.type === "individual" && !facultyByName.has(limit.faculty)) throw new Error(`limits: unknown faculty "${limit.faculty}" for an Individual limit`);
+        if (limit.type !== "individual" && limit.faculty) throw new Error(`limits: only an Individual limit names a faculty member ("${limit.faculty}")`);
         if (!limit.operator) throw new Error(`limits: Operator must be "at most", "at least", or "exactly", not "${text(row, "operator")}"`);
         for (const name of limit.courses) if (!courseNames.has(name)) throw new Error(`limits: unknown course "${name}"`);
         return limit;

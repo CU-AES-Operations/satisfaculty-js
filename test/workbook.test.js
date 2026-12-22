@@ -183,7 +183,7 @@ test("the blank template, once filled in, is read as the input tables and takes 
     fill("preferences", ["Ann", "Fall A", 1]);
     fill("forced", ["Ann", "Fall A", 1]);
     fill("banned", ["Bob", "Fall A"]);
-    fill("limits", ["Teaching", "Fall A", "at most", 1]);
+    fill("limits", ["Teaching", "", "Fall A", "at most", 1]);
     const bytes = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
 
     const { data, warnings } = buildData(readTables(XLSX, [{ name: "template.xlsx", bytes }]));

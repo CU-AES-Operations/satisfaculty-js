@@ -179,6 +179,21 @@ test("a teaching limit caps what one person teaches across a group", () => {
     assert.equal(r.value(LOAD), 2);
 });
 
+test("an individual limit caps what one named person teaches across a group", () => {
+    // Ann ranks S first and would take both of its sections. Limited to 1 TC of it, she shares it with Bob.
+    const inputs = (limited) => ({
+        faculty: [person("Ann", 2, { preferences: { "Fall S": 1 } }), person("Bob", 2)],
+        courses: [course("Fall S", 2), course("Spring T", 2)],
+        limits: [{ type: "individual", faculty: limited, courses: ["Fall S"], operator: "<=", limit: 1 }],
+    });
+    const sections = (r, name) => r.rows.find((row) => row.faculty === name && row.course === "Fall S")?.sections ?? 0;
+    const r = solve(inputs("Ann"));
+    assert.deepEqual([sections(r, "Ann"), sections(r, "Bob")], [1, 1]);
+    assert.equal(r.value(LOAD), 0);
+    // The same limit on Bob does not hold Ann back.
+    assert.equal(sections(solve(inputs("Bob")), "Ann"), 2);
+});
+
 test("a course is split into sections, with a cap on what one person takes", () => {
     // 3 sections of 1 TC; nobody may take more than 2 TC of it.
     const r = solve({ faculty: [person("Ann", 3), person("Bob", 0)], courses: [course("Fall A", 3, { maxTCPerFaculty: 2 })] });
