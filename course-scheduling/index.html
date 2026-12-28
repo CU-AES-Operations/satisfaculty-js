@@ -59,7 +59,7 @@
         </div>
         <div>
             <section class="panel">
-                <h2>Goals, in priority order <span id="progress"></span></h2>
+                <h2>Goals, in priority order <span id="goalsDownload"></span><span id="progress"></span></h2>
                 <div id="goals" class="empty scroll tall">No file chosen yet.</div>
             </section>
             <section class="panel">
@@ -171,6 +171,11 @@
         const scrolled = $("goals").scrollTop;
         show("goals", list);
         $("goals").scrollTop = scrolled;
+        // The goals and their values, as a csv file to keep beside the schedule.
+        const quoted = (cell) => `"${String(cell).replace(/"/g, '""')}"`;
+        const csv = [["Priority", "Goal", "Result", "Status"], ...goals.map((rule) => [rule.priority, rule.text, valueShown(rule), status(rule)[0]])]
+            .map((line) => line.map(quoted).join(",")).join("\n") + "\n";
+        $("goalsDownload").replaceChildren(...(solved?.finished || solved?.stopped ? ["Download: ", link("csv", "goals.csv", csv, "text/csv")] : []));
     }
 
     // The result table. Ticking a Lock box keeps that class where it is in the next solve and in the downloads.
@@ -234,7 +239,7 @@
         clear("rules", "No file chosen yet.");
         clear("goals", "No file chosen yet.");
         for (const id of ["schedule", "drawing"]) clear(id, "Not solved yet.");
-        for (const id of ["download", "note", "pictures"]) $(id).replaceChildren();
+        for (const id of ["download", "note", "pictures", "goalsDownload"]) $(id).replaceChildren();
         try {
             tables = readTables(XLSX, files, tableNamed);
             showTables();

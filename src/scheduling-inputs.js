@@ -219,6 +219,29 @@ export function buildData(tables, ruleTypes) {
     }
     for (const thing of [...rooms, ...slots, ...courses]) delete thing.row;
 
+    // A quick check for more classes than there are places for them, a place being a room at a time slot.
+    // Courses with the same Rooms and Time Slots are counted together, the largest first. (It cannot see
+    // everything: courses with other Rooms and Time Slots may want the same places.)
+    const listed = (group) => group.slice(0, 3).map((course) => course.name).join(", ") + (group.length > 3 ? ` and ${group.length - 3} more` : "");
+    for (const group of Map.groupBy(courses, (course) => `${[...course.rooms]} | ${[...course.slots]}`).values()) {
+        const seats = [...group[0].rooms].flatMap((r) => [...group[0].slots]
+            .filter((t) => rooms[r].slots.has(t) && slots[t].rooms.has(r)).map(() => rooms[r].capacity));  // the seats of each place
+        for (const size of [...new Set(group.map((course) => course.enrollment))].sort((a, b) => b - a)) {
+            const needing = group.filter((course) => course.enrollment >= size);
+            const fitting = seats.filter((capacity) => capacity >= size).length;
+            if (needing.length > fitting) {
+                warnings.push(`courses: ${needing.length} courses with ${size} or more students (${listed(needing)}) have the same Rooms and ` +
+                    `Time Slots, which give only ${fitting} places that big (a place is a room at a time slot)`);
+                break;
+            }
+        }
+    }
+    for (const course of courses) {
+        if (course.final === "slot" && ![...course.slots].some((t) => slots[t].final)) {
+            warnings.push(`courses: ${course.name} has a final exam, but none of its time slots has an exam period (Final in the time slots table)`);
+        }
+    }
+
     const rules = [];
     (tables.rules ?? []).forEach((row, index) => {
         if (!text(row, "rule")) return;

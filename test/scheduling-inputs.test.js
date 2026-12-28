@@ -121,3 +121,16 @@ test("the schedule tab: the previous result and its locks", () => {
     assert.deepEqual(build({ schedule: [{ Course: "Old", Room: "Den", Slot: "MW9", Lock: "x" }] }).warnings.slice(1),
         ['schedule: the locked course "Old" is not in the courses table (row ignored)']);
 });
+
+test("more classes than places for them, and a final exam with no exam period, are reported", () => {
+    const crowd = (Enrollment, n) => Array.from({ length: n }, (_, k) => ({ Course: `Big-${Enrollment}-${k + 1}`, Instructors: "Ada", Enrollment, Rooms: "Lecture", "Time Slots": "Long" }));
+    // One Long slot and two Lecture rooms, of 30 and 12 seats: two places, one of them with 20 seats or more.
+    assert.deepEqual(build({ courses: [...crowd(20, 2), ...crowd(10, 1)] }).warnings,
+        ["courses: 2 courses with 20 or more students (Big-20-1, Big-20-2) have the same Rooms and Time Slots, which give only 1 places that big (a place is a room at a time slot)"]);
+    assert.deepEqual(build({ courses: [...crowd(20, 1), ...crowd(10, 1)] }).warnings, []);
+    assert.deepEqual(build({ courses: [...crowd(10, 5)] }).warnings.map((warning) => warning.slice(0, 83)),
+        ["courses: 5 courses with 10 or more students (Big-10-1, Big-10-2, Big-10-3 and 2 mor"]);
+
+    assert.deepEqual(build({ courses: [{ Course: "A-2", Instructors: "Bo", Enrollment: 20, Final: "x", "Time Slots": "MW9" }] }).warnings,
+        ["courses: A-2 has a final exam, but none of its time slots has an exam period (Final in the time slots table)"]);
+});
