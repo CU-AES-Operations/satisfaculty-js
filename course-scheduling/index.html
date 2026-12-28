@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Satisfaculty: Course Scheduling</title>
 <link rel="stylesheet" href="../site.css">
+<style>
+    .tall { max-height: 440px; overflow-y: auto; }
+    .tall th { position: sticky; top: 0; }
+    td.late { color: var(--orange); white-space: nowrap; }
+    td.wait { color: var(--muted); white-space: nowrap; }
+    tr.off td { color: var(--muted); }
+    .rule small { display: block; color: var(--muted); }
+    #rules label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+    #rules label.off { color: var(--muted); }
+    #stop[hidden] { display: none; }
+    .panel.wide { grid-column: 1 / -1; }  /* across both columns */
+    #limit { width: 5em; font: inherit; }
+    #shared { font: inherit; width: 16em; }
+    #drawing svg { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+</style>
 </head>
 <body>
 <div class="app">
@@ -19,17 +34,310 @@
         <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues">Issues</a>
         <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues/new">Report a Problem</a>
     </header>
-    <main class="single">
-        <section class="panel">
-            <h2>Course scheduling</h2>
-            <p>This page will assign each class a room and a time slot, in the browser, from the course, room,
-                time-slot and rule spreadsheets. It is not built yet.</p>
-            <p>Until it is, scheduling is done with the
-                <a href="https://github.com/CU-AES-Operations/satisfaculty">Satisfaculty Python package</a>.
-                A schedule it produces can be drawn with <a href="../schedule-visualization/">Schedule Visualization</a>.</p>
+    <main>
+        <div>
+            <section class="panel" id="inputs">
+                <h2>Input tables</h2>
+                <div id="tables"></div>
+                <p class="hint">Read how it works in the <a href="docs.html" target="_blank">documentation</a>, start from the
+                    <a id="template" download="course-scheduling.xlsx">blank template</a>, or try the
+                    <a href="?data=../examples/scheduling-example/scheduling-example.xlsx">example</a>.</p>
+                <div class="buttons">
+                    <label class="button">Choose file(s)<input type="file" id="file" accept=".xlsx,.csv" multiple hidden></label>
+                    <button class="primary" id="solve" disabled>Solve ▶</button>
+                    <button id="stop" hidden>Stop</button>
+                </div>
+                <p class="hint"><label>At most <input type="number" id="limit" value="30" min="1"> seconds for each goal</label></p>
+                <ul id="warnings"></ul>
+            </section>
+            <section class="panel">
+                <h2>Rules that must hold</h2>
+                <p class="hint">Untick a rule to solve without it. The workbook is not changed: to leave a rule out for good,
+                    put an x in its Off column.</p>
+                <div id="rules" class="empty">No file chosen yet.</div>
+            </section>
+        </div>
+        <div>
+            <section class="panel">
+                <h2>Goals, in priority order <span id="goalsDownload"></span><span id="progress"></span></h2>
+                <div id="goals" class="empty scroll tall">No file chosen yet.</div>
+            </section>
+            <section class="panel">
+                <h2>Schedule <span id="download"></span></h2>
+                <p class="hint" id="note"></p>
+                <div id="schedule" class="empty scroll tall">Not solved yet.</div>
+            </section>
+        </div>
+        <section class="panel wide">
+            <h2>Drawing <span id="pictures"></span></h2>
+            <p class="hint"><label>Rooms that can share a row: <input id="shared" placeholder="e.g. Main || ECCR 200"></label>
+                <span id="sharedError"></span></p>
+            <div id="drawing" class="empty">Not solved yet.</div>
         </section>
     </main>
 </div>
+
+<script type="module">
+    import { readTables } from "../src/inputs.js";
+    import { tableNamed, buildData, COLUMNS } from "../src/scheduling-inputs.js";
+    import { ScheduleModel } from "../src/scheduling.js";
+    import { toCSV } from "../src/scheduling-solve.js";
+    import { parseExpression, picks, called } from "../src/labels.js";
+    import { blankWorkbook, writeSchedule } from "../src/workbook.js";
+    import { drawSchedule, drawingToPng } from "../src/schedule-drawing.js";
+    import { RULES, constraints, objectives } from "../rules/scheduling.js";
+
+    // The spreadsheet reader comes from the jsDelivr CDN, at exactly the version listed in package.json: the
+    // same version the tests ran against before this page was deployed. (The solver is loaded by worker.js.)
+    const versions = (await (await fetch("../package.json")).json()).dependencies;
+    const XLSX = await import(`https://cdn.jsdelivr.net/npm/xlsx@${versions.xlsx}/xlsx.mjs`);
+
+    const $ = (id) => document.getElementById(id);
+    const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const TABLES = [["courses", true], ["rooms", true], ["time slots", true], ["instructors", false], ["rules", false], ["schedule", false]];
+    let chosen = null;  // the files last chosen
+    let tables = null;  // the tables in them
+    let data = null;    // the inputs, once they have been read successfully
+    let off = new Map();  // for each row of the rules tab (by its row number): is it switched off?
+    let result = null;  // the rows of the last solve; their Lock boxes say what the next solve keeps
+    let worker = null;  // the solve that is running
+    let drawing = null; // the picture of the result
+
+    // Create an element: el("td", { className: "num" }, "text or child", ...)
+    function el(tag, properties = {}, ...children) {
+        const element = Object.assign(document.createElement(tag), properties);
+        element.append(...children);
+        return element;
+    }
+
+    // columns: [{ title, numeric?, className? }]; rows: arrays of cell text (or an element to put in the cell)
+    function table(columns, rows) {
+        const cell = (tag, text, c) => el(tag, { className: [c.numeric ? "num" : "", tag === "td" ? c.className ?? "" : ""].join(" ") },
+            text instanceof Node ? text : String(text));
+        return el("table", {},
+            el("tr", {}, ...columns.map((c) => cell("th", c.title, c))),
+            ...rows.map((row) => el("tr", {}, ...row.map((text, i) => cell("td", text, columns[i])))));
+    }
+    const show = (id, content) => { $(id).replaceChildren(content); $(id).classList.remove("empty"); };
+    const clear = (id, text) => { $(id).replaceChildren(text); $(id).classList.add("empty"); };
+    const link = (label, name, content, type) =>
+        el("a", { href: URL.createObjectURL(new Blob([content], { type })), download: name, title: `Download ${name}` }, label);
+    const joined = (links) => links.flatMap((a, i) => (i ? [" · ", a] : [a]));
+    const number = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(2));
+
+    function showTables() {
+        $("tables").replaceChildren(...TABLES.map(([name, required]) => {
+            const rows = tables?.[name];
+            // In a new tab, so that the files chosen and the result stay on this page.
+            const docs = el("a", { href: `docs.html#${name.replace(" ", "-")}`, target: "_blank", title: `About the ${name} table` }, "docs");
+            if (rows) return el("div", { className: "file" }, el("b", {}, name), el("span", {}, `${rows.length} rows | `, docs));
+            return el("div", { className: "file missing" + (required ? " required" : "") },
+                el("b", {}, name), el("span", {}, required ? "required" : "optional", " | ", docs));
+        }));
+    }
+
+    // The rules tab, in two lists: the rules that must hold, and the goals in the order they are solved.
+    // Each has a box to switch it off for the next solve. solved: { goals, stages, stopped } from a solve, if any.
+    function showRules(solved = null) {
+        const box = (rule) => el("input", { type: "checkbox", checked: !off.get(rule.row), title: "Use this rule when solving",
+            onchange: (event) => { off.set(rule.row, !event.target.checked); showRules(solved); } });
+        const described = (rule) => el("span", { className: "rule" }, rule.text, ...(rule.note ? [el("small", {}, rule.note)] : []));
+
+        const must = data.rules.filter((rule) => rule.priority === null);
+        if (must.length === 0) clear("rules", "The rules tab has none.");
+        else show("rules", el("div", {}, ...must.map((rule) => el("label", { className: off.get(rule.row) ? "off" : "" }, box(rule), described(rule)))));
+
+        const goals = data.rules.filter((rule) => rule.priority !== null).sort((a, b) => a.priority - b.priority);
+        if (goals.length === 0) return clear("goals", "The rules tab has no goals: any schedule that keeps the rules will do.");
+        const value = new Map((solved?.goals ?? []).map((goal) => [goal.row, goal.value]));
+        const stage = new Map((solved?.stages ?? []).map((s) => [s.priority, s]));
+        const status = (rule) => {
+            if (off.get(rule.row)) return ["off", "wait"];
+            if (!solved || !value.has(rule.row)) return ["", "wait"];
+            const s = stage.get(rule.priority);
+            if (s) return s.optimal ? [`✓ optimal, ${s.seconds.toFixed(1)} s`, "ok"] : [`best found in ${s.seconds.toFixed(0)} s`, "late"];
+            return [solved.finished ? "nothing to count" : solved.stopped ? "not reached" : "…", "wait"];
+        };
+        // While a solve is running, a goal's value is shown once that goal has been solved.
+        const reached = (rule) => stage.has(rule.priority) || solved?.finished || solved?.stopped;
+        const valueShown = (rule) => (value.has(rule.row) && !off.get(rule.row) && reached(rule) ? number(value.get(rule.row)) : "");
+        const list = table(
+            [{ title: "On" }, { title: "#", numeric: true }, { title: "Goal" }, { title: "Result", numeric: true }, { title: "Status" }],
+            goals.map((rule) => [box(rule), rule.priority, described(rule), valueShown(rule), status(rule)[0]]));
+        goals.forEach((rule, i) => {
+            list.rows[i + 1].classList.toggle("off", Boolean(off.get(rule.row)));  // rows[0] is the header
+            list.rows[i + 1].cells[4].className = status(rule)[1];
+        });
+        const scrolled = $("goals").scrollTop;
+        show("goals", list);
+        $("goals").scrollTop = scrolled;
+        // The goals and their values, as a csv file to keep beside the schedule.
+        const quoted = (cell) => `"${String(cell).replace(/"/g, '""')}"`;
+        const csv = [["Priority", "Goal", "Result", "Status"], ...goals.map((rule) => [rule.priority, rule.text, valueShown(rule), status(rule)[0]])]
+            .map((line) => line.map(quoted).join(",")).join("\n") + "\n";
+        $("goalsDownload").replaceChildren(...(solved?.finished || solved?.stopped ? ["Download: ", link("csv", "goals.csv", csv, "text/csv")] : []));
+    }
+
+    // The result table. Ticking a Lock box keeps that class where it is in the next solve and in the downloads.
+    function showSchedule() {
+        const lockBox = (row) => el("input", { type: "checkbox", checked: row.Lock !== "", title: "Keep this class where it is when solving again",
+            onchange: (event) => { row.Lock = event.target.checked ? "x" : ""; offerDownloads(); } });
+        const all = el("input", { type: "checkbox", checked: result.every((row) => row.Lock !== ""), title: "Lock or unlock every class",
+            onchange: (event) => { for (const row of result) row.Lock = event.target.checked ? "x" : ""; showSchedule(); } });
+        const rows = table(
+            [{ title: "Course" }, { title: "Room" }, { title: "Days" }, { title: "Start", numeric: true }, { title: "End", numeric: true },
+                { title: "Instructors" }, { title: "Enrolled", numeric: true }, { title: "Final" }, { title: el("label", {}, all, " Lock") }, { title: "Changed" }],
+            result.map((r) => [r.Course, r.Room, r.Days, r.Start, r.End, r.Instructors, r.Enrollment, r.Final, lockBox(r), r.Changed]));
+        result.forEach((r, i) => rows.rows[i + 1].classList.toggle("changed", r.Changed !== ""));
+        show("schedule", rows);
+        offerDownloads();
+        showDrawing();
+    }
+
+    function offerDownloads() {
+        // The result alone, as a csv file.
+        const links = [link("csv", "schedule.csv", toCSV(result), "text/csv")];
+        // The workbook that was chosen, with the result put into its schedule tab (see src/workbook.js).
+        const workbooks = chosen.filter((file) => file.name.toLowerCase().endsWith(".xlsx"));
+        $("note").replaceChildren();
+        if (workbooks.length === 1) {
+            try {
+                const { bytes, warnings } = writeSchedule(XLSX, new Uint8Array(workbooks[0].bytes), result);
+                links.unshift(link("workbook", workbooks[0].name.split("/").pop(), bytes, xlsxType));
+                $("note").append(warnings.join(" "));
+            } catch (error) {
+                $("note").append("The workbook cannot be downloaded: " + error.message);
+            }
+        }
+        $("download").replaceChildren("Download: ", ...joined(links));
+    }
+
+    // The picture of the result: rooms from top to bottom as in the rooms table.
+    function showDrawing() {
+        if (!result) return;
+        $("sharedError").replaceChildren();
+        let shared = null;
+        try { shared = parseExpression($("shared").value); } catch (error) { $("sharedError").append(error.message); }
+        drawing = drawSchedule(result, data.rooms.map((room) => ({ name: room.name, capacity: room.capacity, shared: shared ? picks(shared, called(room)) : false })));
+        $("drawing").innerHTML = drawing.svg;
+        $("drawing").classList.remove("empty");
+        const png = el("a", { href: "#", title: "Download schedule.png", onclick: async (event) => {
+            event.preventDefault();
+            el("a", { href: URL.createObjectURL(await drawingToPng(drawing)), download: "schedule.png" }).click();
+        } }, "png");
+        $("pictures").replaceChildren("Download: ", ...joined([link("svg", "schedule.svg", drawing.svg, "image/svg+xml"), png]));
+    }
+
+    // files: [{ name, bytes }]
+    function loadInputs(files) {
+        stop(false);
+        chosen = files;
+        tables = data = result = drawing = null;
+        $("solve").disabled = true;
+        $("warnings").replaceChildren();
+        $("progress").replaceChildren();
+        clear("rules", "No file chosen yet.");
+        clear("goals", "No file chosen yet.");
+        for (const id of ["schedule", "drawing"]) clear(id, "Not solved yet.");
+        for (const id of ["download", "note", "pictures", "goalsDownload"]) $(id).replaceChildren();
+        try {
+            tables = readTables(XLSX, files, tableNamed);
+            showTables();
+            const built = buildData(tables, RULES);
+            $("warnings").append(...built.warnings.map((warning) => el("li", {}, warning)));
+            constraints(built.data); objectives(built.data);  // these report a rule that is filled in wrongly
+            new ScheduleModel(built.data);                    // and this, a course with nowhere to meet
+            data = built.data;
+            off = new Map(data.rules.map((rule) => [rule.row, rule.off]));
+            showRules();
+            $("solve").disabled = false;
+        } catch (error) {
+            showTables();
+            $("warnings").append(el("li", {}, error.message));
+        }
+    }
+
+    // The tables to solve: as read, with the rules switched on and off as their boxes say. After the first
+    // solve the schedule to keep and to compare with is the last result, with its Lock boxes.
+    function tablesNow() {
+        const weight = new Map((tables.schedule ?? []).map((row) => [String(row["original course"] || row.course).trim().toLowerCase(), row["change weight"] ?? ""]));
+        const lower = (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key.toLowerCase(), value]));
+        return {
+            ...tables,
+            rules: (tables.rules ?? []).map((row, index) => ({ ...row, off: off.get(index + 2) ? "x" : "" })),  // index + 2: its row number in the tab
+            schedule: result ? result.map((row) => ({ ...lower(row), "change weight": weight.get(row["Original Course"].toLowerCase()) ?? "" })) : tables.schedule,
+        };
+    }
+
+    function solve() {
+        $("solve").disabled = true;
+        $("solve").classList.add("busy");
+        $("solve").textContent = "Solving…";
+        $("stop").hidden = false;
+        $("warnings").querySelectorAll(".error").forEach((item) => item.remove());
+        const last = Math.max(...data.rules.filter((rule) => rule.priority !== null && !off.get(rule.row)).map((rule) => rule.priority));
+        const stages = [];
+        let latest = null;  // the schedule and the goals' values after the last goal solved
+        $("progress").replaceChildren(`starting…`);
+        worker = new Worker("worker.js", { type: "module" });
+        worker.onmessage = ({ data: message }) => {
+            if (message.stage) {
+                stages.push(message.stage);
+                latest = message;
+                $("progress").replaceChildren(`solved priority ${message.stage.priority}; the last is ${last}…`);
+                showRules({ goals: message.goals, stages });
+            } else {
+                if (message.error) $("warnings").append(el("li", { className: "error" }, message.error));
+                finish(message.done ?? null);
+            }
+        };
+        worker.onerror = (event) => { $("warnings").append(el("li", { className: "error" }, event.message ?? "The solver could not be started.")); finish(null); };
+        worker.stopped = () => (latest ? { rows: latest.rows, goals: latest.goals, stages, stopped: true } : null);
+        worker.postMessage({ tables: tablesNow(), timeLimit: Number($("limit").value) > 0 ? Number($("limit").value) : Infinity });
+    }
+
+    // done: { rows, goals, stages } from the worker, or what it had when it was stopped, or null.
+    function finish(done) {
+        worker?.terminate();
+        worker = null;
+        $("solve").disabled = data === null;
+        $("solve").classList.remove("busy");
+        $("solve").textContent = "Solve ▶";
+        $("stop").hidden = true;
+        $("progress").replaceChildren(done?.stopped ? `stopped after priority ${done.stages.at(-1).priority}: the schedule is the best for the goals up to there` : "");
+        if (!done) return;
+        result = done.rows;
+        showRules({ ...done, finished: !done.stopped });
+        showSchedule();
+    }
+    // Stop the solve that is running. keep: show the schedule it had reached.
+    function stop(keep) {
+        if (worker) finish(keep ? worker.stopped() : null);
+    }
+
+    const readFiles = (fileList) => Promise.all([...fileList].map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() })));
+    $("file").onchange = async () => loadInputs(await readFiles($("file").files));
+    $("solve").onclick = solve;
+    $("stop").onclick = () => stop(true);
+    // The rooms that share a row are remembered in this browser, since they are the same from one visit to the next.
+    $("shared").value = localStorage.getItem("satisfaculty shared rooms") ?? "";
+    $("shared").onchange = () => { localStorage.setItem("satisfaculty shared rooms", $("shared").value); showDrawing(); };
+
+    // Dropping files on the input panel works the same as choosing them.
+    $("inputs").ondragover = (event) => { event.preventDefault(); $("inputs").classList.add("dragging"); };
+    $("inputs").ondragleave = () => $("inputs").classList.remove("dragging");
+    $("inputs").ondrop = async (event) => {
+        event.preventDefault();
+        $("inputs").classList.remove("dragging");
+        loadInputs(await readFiles(event.dataTransfer.files));
+    };
+
+    showTables();
+    $("template").href = URL.createObjectURL(new Blob([blankWorkbook(XLSX, COLUMNS)], { type: xlsxType }));
+    // The example link, and local testing: ?data=URL,URL loads the inputs from URLs instead of the file picker.
+    const urls = new URLSearchParams(location.search).get("data")?.split(",") ?? [];
+    if (urls.length) loadInputs(await Promise.all(urls.map(async (u) => ({ name: u, bytes: await (await fetch(u)).arrayBuffer() }))));
+</script>
 <script type="module" src="../version.js"></script>
 </body>
 </html>

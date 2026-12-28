@@ -1,0 +1,14 @@
+Rule,Courses,Instructors,Rooms,Time Slots,With,Value,Limit,Priority,Tolerance,Off,Note
+No overlap,DEPT-2401-001 || DEPT-2403-001 || DEPT-2501-010,,,,,,,,,,Sophomores take all three
+No overlap,Junior && !Lab section && !DEPT-30*,,,,,,,,,,The junior core lectures
+Same time,DEPT-4028-011 || DEPT-4028-012 || DEPT-4028-013,,,,,,,,,,Senior projects meet together
+At most,DEPT-2501-011 || DEPT-2501-012 || DEPT-2501-013,,,M || W || F,,,0,,,,These labs are on Tuesday or Thursday
+At most,,Mason,,after 15:00,,,0,,,,Must leave by 3
+Minimize minutes after,,,,,,17:00,,1,,,
+"Back to back, same room",DEPT-2502-02*,,,,,,,2,,,One setup for all three labs
+Minimize,,No mornings,,before 10:00,,,,3,,,
+Minimize teaching days over,,,,,,3,,4,,,
+Minimize,,,,before 9:00,,,,5,,,
+Minimize,,,,F && after 13:00,,,,5,,,Same priority as the row above: the two are added up
+Minimize,Graduate,,BLDG N100,,,,,6,,x,Switched off: an example of a rule kept for later
+Room fill,,,,,,0.75,,7,,,
