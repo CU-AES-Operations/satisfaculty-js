@@ -28,7 +28,16 @@
     #out[hidden] { display: none; }
     .small { font-size: 0.85rem; color: var(--muted); }
     #status { font-size: 0.9rem; }
+    /* Printing (which is how the PDF is made) shows only the figure, on a page of exactly its size. */
+    @media print {
+        body { padding: 0; background: #fff; }
+        .app { max-width: none; border: 0; border-radius: 0; }
+        main.single { padding: 0; }
+        header, #drop, .row, .version { display: none; }
+        #out { border: 0; }
+    }
 </style>
+<style id="pageSize"></style>
 </head>
 <body>
 <div class="app">
@@ -55,6 +64,7 @@
         <div class="row">
             <button id="downloadSvg" disabled>Download SVG</button>
             <button id="downloadPng" disabled>Download PNG</button>
+            <button id="printPdf" disabled title="Opens the print dialog: choose Save as PDF">Print / Save as PDF</button>
             <span id="status">No schedule loaded.</span>
         </div>
 
@@ -117,6 +127,7 @@ const out = document.getElementById('out');
 const status = document.getElementById('status');
 const dlSvg = document.getElementById('downloadSvg');
 const dlPng = document.getElementById('downloadPng');
+const printPdf = document.getElementById('printPdf');
 let currentRender = null;
 let currentSchedule = null;
 
@@ -127,7 +138,10 @@ function redraw() {
     currentRender = render(currentSchedule);
     out.innerHTML = currentRender.svg;
     out.hidden = false;
-    dlSvg.disabled = dlPng.disabled = false;
+    // One page the size of the figure, without margins, for Print / Save as PDF.
+    document.getElementById('pageSize').textContent =
+        `@page { size: ${currentRender.width}px ${currentRender.height}px; margin: 0; }`;
+    dlSvg.disabled = dlPng.disabled = printPdf.disabled = false;
 }
 
 // Excel may store times as day fractions if the sheet was edited by hand.
@@ -206,6 +220,9 @@ dlPng.addEventListener('click', async () => {
         setStatus(`PNG export failed: ${e.message || e}`, true);
     }
 });
+
+// The browser's own print dialog makes the PDF, so the text stays text and the lines stay sharp.
+printPdf.addEventListener('click', () => window.print());
 </script>
 <script type="module" src="../version.js"></script>
 </body>

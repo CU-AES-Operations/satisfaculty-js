@@ -75,7 +75,8 @@ Shared:
   formatting). It also makes the blank templates that the pages offer.
 - `src/schedule-drawing.js` — draws a schedule as a room-by-time grid per day, as SVG.
 - `schedule-visualization/index.html` — draws a schedule file (csv, or a workbook's schedule tab) with that
-  module, with SVG and PNG downloads. Its room order is CU AES's. It has no tests yet.
+  module, with SVG and PNG downloads and a PDF through the print dialog. Its room order is CU AES's. It has
+  no tests yet.
 - `index.html`, `site.css` — the front page linking the three sections, and the styles every page shares.
 - `version.js` — puts the deployed commit's date and id at the bottom of every page. The deploy workflow
   writes them to `version.txt`; a local copy shows "local copy".
