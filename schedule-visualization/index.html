@@ -28,16 +28,7 @@
     #out[hidden] { display: none; }
     .small { font-size: 0.85rem; color: var(--muted); }
     #status { font-size: 0.9rem; }
-    /* Printing (which is how the PDF is made) shows only the figure, on a page of exactly its size. */
-    @media print {
-        body { padding: 0; background: #fff; }
-        .app { max-width: none; border: 0; border-radius: 0; }
-        main.single { padding: 0; }
-        header, #drop, .row, .version { display: none; }
-        #out { border: 0; }
-    }
 </style>
-<style id="pageSize"></style>
 </head>
 <body>
 <div class="app">
@@ -64,7 +55,7 @@
         <div class="row">
             <button id="downloadSvg" disabled>Download SVG</button>
             <button id="downloadPng" disabled>Download PNG</button>
-            <button id="printPdf" disabled title="Opens the print dialog: choose Save as PDF">Print / Save as PDF</button>
+            <button id="downloadPdf" disabled>Download PDF</button>
             <span id="status">No schedule loaded.</span>
         </div>
 
@@ -127,7 +118,7 @@ const out = document.getElementById('out');
 const status = document.getElementById('status');
 const dlSvg = document.getElementById('downloadSvg');
 const dlPng = document.getElementById('downloadPng');
-const printPdf = document.getElementById('printPdf');
+const dlPdf = document.getElementById('downloadPdf');
 let currentRender = null;
 let currentSchedule = null;
 
@@ -138,10 +129,7 @@ function redraw() {
     currentRender = render(currentSchedule);
     out.innerHTML = currentRender.svg;
     out.hidden = false;
-    // One page the size of the figure, without margins, for Print / Save as PDF.
-    document.getElementById('pageSize').textContent =
-        `@page { size: ${currentRender.width}px ${currentRender.height}px; margin: 0; }`;
-    dlSvg.disabled = dlPng.disabled = printPdf.disabled = false;
+    dlSvg.disabled = dlPng.disabled = dlPdf.disabled = false;
 }
 
 // Excel may store times as day fractions if the sheet was edited by hand.
@@ -221,8 +209,31 @@ dlPng.addEventListener('click', async () => {
     }
 });
 
-// The browser's own print dialog makes the PDF, so the text stays text and the lines stay sharp.
-printPdf.addEventListener('click', () => window.print());
+// The PDF is one page of exactly the figure's size, drawn from the same SVG by pdfmake, so the text
+// stays text and the lines stay sharp. pdfmake and its font are only fetched when a PDF is asked for.
+async function makePdf() {
+    const cdn = `https://cdn.jsdelivr.net/npm/pdfmake@${versions.pdfmake}/build/`;
+    await import(cdn + 'pdfmake.min.js');   // defines the global pdfMake
+    await import(cdn + 'vfs_fonts.js');     // gives it the Roboto font
+    const pt = 0.75;  // points per SVG pixel
+    const { svg, width, height } = currentRender;
+    return pdfMake.createPdf({
+        pageSize: { width: width * pt, height: height * pt },
+        pageMargins: 0,
+        content: [{ svg, width: width * pt }],
+    });
+}
+
+dlPdf.addEventListener('click', async () => {
+    dlPdf.classList.add('busy');
+    try {
+        downloadBlob(await (await makePdf()).getBlob(), 'schedule.pdf');
+    } catch (e) {
+        setStatus(`PDF export failed: ${e.message || e}`, true);
+    } finally {
+        dlPdf.classList.remove('busy');
+    }
+});
 </script>
 <script type="module" src="../version.js"></script>
 </body>

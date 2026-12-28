@@ -75,8 +75,8 @@ Shared:
   formatting). It also makes the blank templates that the pages offer.
 - `src/schedule-drawing.js` — draws a schedule as a room-by-time grid per day, as SVG.
 - `schedule-visualization/index.html` — draws a schedule file (csv, or a workbook's schedule tab) with that
-  module, with SVG and PNG downloads and a PDF through the print dialog. Its room order is CU AES's. It has
-  no tests yet.
+  module, with SVG, PNG and PDF downloads (pdfmake draws the PDF from the SVG). Its room order is CU AES's.
+  It has no tests yet.
 - `index.html`, `site.css` — the front page linking the three sections, and the styles every page shares.
 - `version.js` — puts the deployed commit's date and id at the bottom of every page. The deploy workflow
   writes them to `version.txt`; a local copy shows "local copy".
@@ -107,9 +107,9 @@ numerical code to check that it does what they intend.
 files or habits goes in that department's folder (`cu-aes/`), together with its tests, so that deleting the
 folder removes it cleanly. The main code should work for any department that supplies the standard tables.
 
-**Library versions in `package.json` must be exact** (no `^` or `~`). The page reads that file and loads
-HiGHS and SheetJS from the jsDelivr CDN at those versions, so the live site uses exactly what the tests ran
-against. Do not write a version number into any page. Dependabot proposes updates.
+**Library versions in `package.json` must be exact** (no `^` or `~`). The pages read that file and load
+HiGHS, SheetJS and pdfmake from the jsDelivr CDN at those versions, so the live site uses exactly what the
+tests ran against. Do not write a version number into any page. Dependabot proposes updates.
 
 **Keep the staff docs current.** `teaching-assignments/docs.html` and `course-scheduling/docs.html` are what
 staff go by. In the same change as anything they would notice (a table or column, what a value means, a rule
