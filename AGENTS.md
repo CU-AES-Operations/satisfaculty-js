@@ -49,7 +49,7 @@ files -> src/inputs.js -> data -> src/assignment.js + rules/assignment.js -> src
   writes them to `version.txt`; a local copy shows "local copy".
 - `course-scheduling/index.html` — a placeholder until scheduling is built.
 - `schedule-visualization/index.html` — draws a schedule file (csv or xlsx) as a room-by-time grid per day,
-  with SVG and PNG downloads. It is self-contained and has no tests yet.
+  with SVG and PNG downloads and a PDF through the print dialog. It is self-contained and has no tests yet.
 - `run/assign.js` — the same solve from the command line.
 - `cu-aes/` — CU Boulder Aerospace only: converts the files that department's staff currently keep into the
   standard tables. It is a temporary bridge and will be removed.
