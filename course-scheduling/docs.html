@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satisfaculty: Course Scheduling Docs</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<!-- For staff, so keep it short: what to type in each tab and what to press, not everything the reader accepts.
+     test/docs.test.js checks that every column of every table, and every rule, is listed in its section. -->
+<div class="app">
+    <header>
+        <h1><a href="../">Satisfaculty</a></h1>
+        <nav>
+            <a href="../teaching-assignments/">Teaching Assignments</a>
+            <a href="../course-scheduling/" class="current">Course Scheduling</a>
+            <a href="../schedule-visualization/">Schedule Visualization</a>
+        </nav>
+        <a class="source" style="margin-left: auto" href="https://github.com/CU-AES-Operations/satisfaculty-js">Source code</a>
+        <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues">Issues</a>
+        <a class="source" href="https://github.com/CU-AES-Operations/satisfaculty-js/issues/new">Report a Problem</a>
+    </header>
+    <main class="docs">
+        <section class="panel" id="workflow">
+            <h2>Course scheduling: workflow</h2>
+            <p>Everything lives in one Excel workbook: a tab for each input table, a <a href="#rules">rules</a> tab,
+                and a <a href="#schedule">schedule</a> tab that this site fills in.</p>
+            <ol>
+                <li>Download the blank template from the <a href="./">Course Scheduling</a> page. To try things
+                    out first, use the <a href="../examples/scheduling-example/scheduling-example.xlsx" download>example
+                    workbook</a>, which is made up.</li>
+                <li>Fill in the <a href="#courses">courses</a>, <a href="#rooms">rooms</a> and
+                    <a href="#time-slots">time slots</a> tabs. The <a href="#instructors">instructors</a> and
+                    <a href="#rules">rules</a> tabs are optional.</li>
+                <li>On the Course Scheduling page, choose the workbook and press Solve. Problems found in the
+                    tables are listed in orange under the buttons.</li>
+                <li>Look over the result: the goals, the schedule and the drawing. To try something, untick a rule or
+                    tick Lock on the classes to keep, and solve again, as often as you like. The classes that the
+                    last solve moved are highlighted.</li>
+                <li>Download the workbook. It is the file you chose, formatting included, with the result in its
+                    schedule tab. Use it in place of the old file. The goals and the values they reached can be
+                    downloaded as a csv file, to keep as a record.</li>
+                <li>To revise later, edit the workbook (change an input or a rule, or put an x in the Lock column of
+                    the classes to keep) and go back to step 3.</li>
+            </ol>
+            <p>Nothing is uploaded anywhere: the workbook is read and solved in your browser tab.</p>
+        </section>
+
+        <section class="panel" id="how">
+            <h2>How the schedule is decided</h2>
+            <p>These always hold:</p>
+            <ul>
+                <li>each course gets one room and one time slot, among those that its Rooms and Time Slots cells
+                    pick, in a room that has a seat for everyone enrolled and may be used at that time;</li>
+                <li>a room holds one class at a time and an instructor teaches one class at a time, with at least
+                    15 minutes in between;</li>
+                <li>the rows of the <a href="#rules">rules</a> tab that have no Priority, and the locked rows of the
+                    <a href="#schedule">schedule</a> tab.</li>
+            </ul>
+            <p>Among the schedules that follow those, the goals (the rules that have a Priority) are met in order,
+                1 first. Each one is settled before the next is considered, so a later goal never makes an earlier
+                one worse. Goals with the same Priority are added together and settled as one.</p>
+            <p>Each goal gets at most the number of seconds set on the page. A goal that runs out of time keeps the
+                best schedule found by then, and the page says so beside it.</p>
+            <p>If the rules contradict each other there is no result, and the page says that the problem is
+                infeasible. Untick rules and solve again to find the one that cannot be kept.</p>
+        </section>
+
+        <section class="panel" id="labels">
+            <h2>Labels, and picking things with them</h2>
+            <p>Courses, rooms, time slots and instructors can each carry labels: any words you like, typed in the
+                Labels column and separated by semicolons, for example <i>Lecture; Has projector</i>. A cell that
+                says which rooms, slots, courses or instructors something is about picks them by name or by label:</p>
+            <table>
+                <tr><th>Typed</th><th>Picks</th></tr>
+                <tr><td>Lecture</td><td>Everything named or labeled <i>Lecture</i>.</td></tr>
+                <tr><td>BLDG 120</td><td>The room of that name.</td></tr>
+                <tr><td>Lecture &amp;&amp; !BLDG N100</td><td>Lecture rooms, but not BLDG N100. <i>&amp;&amp;</i> is and,
+                    <i>!</i> is not.</td></tr>
+                <tr><td>Lab || Studio</td><td>Anything labeled Lab or Studio. <i>||</i> is or.</td></tr>
+                <tr><td>DEPT-2502-*</td><td>Every name or label that starts with <i>DEPT-2502-</i>. The star stands
+                    for any text.</td></tr>
+                <tr><td>75x2 &amp;&amp; (T || TH)</td><td>Time slots labeled 75x2 that meet on a Tuesday or a Thursday.
+                    The days are M, T, W, TH and F.</td></tr>
+                <tr><td>F &amp;&amp; after 13:00</td><td>Time slots on Friday that end after 13:00.
+                    <i>before 9:00</i> picks the slots that start before 9:00.</td></tr>
+                <tr><td>(blank)</td><td>Everything.</td></tr>
+            </table>
+            <p>Capitalization does not matter. A word that fits nothing is reported in orange when the workbook is
+                read, so a misspelling does not go unnoticed.</p>
+        </section>
+
+        <section class="panel" id="tables">
+            <h2>All tables</h2>
+            <ul>
+                <li>Each table is a tab named as below, with the column names in its first row. Capitalization
+                    does not matter.</li>
+                <li>Extra columns are ignored. So are other tabs, as long as their names do not contain the name
+                    of a table.</li>
+                <li>Times are on the 24-hour clock: 8:30, 14:05.</li>
+            </ul>
+        </section>
+
+        <section class="panel" id="courses">
+            <h2>courses <span>required</span></h2>
+            <p>One row for each class to schedule: each section, lab and recitation has its own.</p>
+            <table>
+                <tr><td>Course</td><td>The name of the class, for example <i>DEPT-2402-001</i>.</td></tr>
+                <tr><td>Instructors</td><td>Who teaches it. Separate several names with semicolons.</td></tr>
+                <tr><td>Enrollment</td><td>The number of seats it needs.</td></tr>
+                <tr><td>Labels</td><td>Optional. <a href="#labels">Labels</a> to pick the course by in the rules tab.</td></tr>
+                <tr><td>Rooms</td><td>The rooms it may meet in: a room's name or a <a href="#labels">label</a>
+                    such as <i>Lecture</i>. Blank means any room.</td></tr>
+                <tr><td>Time Slots</td><td>The time slots it may meet in: a slot's name, or a label such as
+                    <i>75x2</i>. Blank means any slot.</td></tr>
+                <tr><td>Final</td><td>Blank if the course has no final exam. An x if it has one at the exam period of
+                    the time slot it gets. Or an exam period of its own, such as <i>Mon 19:30-22:00</i>.</td></tr>
+                <tr><td>Ignore</td><td>Put an x here to leave the course out.</td></tr>
+                <tr><td>Note</td><td>Anything. It is copied into the schedule.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="rooms">
+            <h2>rooms <span>required</span></h2>
+            <p>One row per room. The drawing lists the rooms in this order.</p>
+            <table>
+                <tr><td>Room</td><td>The room's name.</td></tr>
+                <tr><td>Capacity</td><td>The number of seats.</td></tr>
+                <tr><td>Labels</td><td>Optional. What kind of room it is, for example <i>Lecture; Lab</i>.</td></tr>
+                <tr><td>Time Slots</td><td>Optional. The time slots in which the room may be used. Blank means all.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="time-slots">
+            <h2>time slots <span>required</span></h2>
+            <p>One row for each pattern of meetings that a class can have.</p>
+            <table>
+                <tr><td>Slot</td><td>A name for the slot, for example <i>MWF-0830</i>.</td></tr>
+                <tr><td>Days</td><td>The days it meets, run together: M, T, W, TH, F. For example <i>MWF</i> or <i>TTH</i>.</td></tr>
+                <tr><td>Start</td><td rowspan="2">When it starts and ends on each of those days.</td></tr>
+                <tr><td>End</td></tr>
+                <tr><td>Labels</td><td>Optional. What kind of slot it is, for example <i>50x3</i> or <i>Lab</i>.</td></tr>
+                <tr><td>Rooms</td><td>Optional. The rooms that have this slot. Blank means all.</td></tr>
+                <tr><td>Final</td><td>Optional. The exam period of classes that meet in this slot, for example
+                    <i>Mon 19:30-22:00</i>.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="instructors">
+            <h2>instructors <span>optional</span></h2>
+            <p>Only needed to give instructors labels, so that a rule can be about a group of them.</p>
+            <table>
+                <tr><td>Instructor</td><td>The name, as spelled in the courses tab.</td></tr>
+                <tr><td>Labels</td><td><a href="#labels">Labels</a>, for example <i>Tenure track</i>.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="rules">
+            <h2>rules <span>optional</span></h2>
+            <p>One row per rule. A row with no Priority must hold. A row with a Priority is a goal.</p>
+            <table>
+                <tr><td>Rule</td><td>One of the names in the list below.</td></tr>
+                <tr><td>Courses</td><td rowspan="4">What the rule is about, each picked by name or
+                    <a href="#labels">label</a>. Blank means all. A course counts for the Instructors cell if one of
+                    them teaches it.</td></tr>
+                <tr><td>Instructors</td></tr>
+                <tr><td>Rooms</td></tr>
+                <tr><td>Time Slots</td></tr>
+                <tr><td>With</td><td>A second group, for the rules that compare two.</td></tr>
+                <tr><td>Value</td><td>A number or a time that the rule needs.</td></tr>
+                <tr><td>Limit</td><td>The number a count is held to. On a goal with no Priority: the value it must reach.</td></tr>
+                <tr><td>Priority</td><td>Blank for a rule that must hold. A number for a goal: 1 is settled first.</td></tr>
+                <tr><td>Tolerance</td><td>Optional. How far later goals may push this one back, as a fraction: 0.05 is 5%.</td></tr>
+                <tr><td>Off</td><td>Put an x here to leave the rule out without deleting it.</td></tr>
+                <tr><td>Note</td><td>Anything: why the rule is there, who asked for it.</td></tr>
+            </table>
+            <p>The rules. "Classes" are counted over the Courses, Instructors, Rooms and Time Slots cells together:
+                a class counts if it is one of those courses, in one of those rooms, at one of those times.</p>
+            <table>
+                <tr><th>Rule</th><th>What it does</th></tr>
+                <tr><td>Minimize</td><td rowspan="2">Goal: as few, or as many, classes as possible.</td></tr>
+                <tr><td>Maximize</td></tr>
+                <tr><td>At most</td><td rowspan="3">The number of classes compared with Limit. With a Limit of 0,
+                    <i>At most</i> forbids them.</td></tr>
+                <tr><td>At least</td></tr>
+                <tr><td>Exactly</td></tr>
+                <tr><td>No overlap</td><td>The Courses never meet at the same time, because the same students take them.</td></tr>
+                <tr><td>Same time</td><td>The Courses all meet in the same time slot.</td></tr>
+                <tr><td>Same time of day</td><td>Each of the Courses meets at a time of day when at least one of the
+                    courses in With meets, on whatever day: a lecture and its labs, say.</td></tr>
+                <tr><td>Final exams</td><td>Among the Courses that have a final exam: no more than two on one day, and
+                    no two at the same time. List courses that one student takes together.</td></tr>
+                <tr><td>Back to back</td><td>Goal: as many pairs of the Courses as possible meet one right after the
+                    other (on the same days, the second starting within 30 minutes of the first ending).</td></tr>
+                <tr><td>Back to back, same room</td><td>The same, and in the same room.</td></tr>
+                <tr><td>Travel time</td><td>An instructor with a class in one of the Rooms and a class in one of the
+                    rooms in With on the same day has at least Value minutes between them.</td></tr>
+                <tr><td>Minimize back to back</td><td>Goal: as few pairs of classes as possible that one of the
+                    Instructors teaches right after each other.</td></tr>
+                <tr><td>Minimize teaching days over</td><td>Goal: the Instructors teach on no more than Value days
+                    of the week. Two days over count more than twice one day over.</td></tr>
+                <tr><td>Minimize early and late days</td><td>Goal: as few days as possible on which one of the
+                    Instructors has a class in the Time Slots and another in the time slots in With, for example
+                    <i>before 9:00</i> and <i>after 16:00</i>.</td></tr>
+                <tr><td>Minimize minutes after</td><td>Goal: as few minutes of class as possible after the time in Value.</td></tr>
+                <tr><td>Room fill</td><td>Goal: rooms filled to about the fraction in Value, for example 0.75.</td></tr>
+                <tr><td>Minimize changes</td><td>Goal: as few classes as possible in another room or time slot than
+                    the <a href="#schedule">schedule</a> tab has them. As the last goal, it keeps a new solve from
+                    moving classes for no reason.</td></tr>
+                <tr><td>Minimize time changes</td><td>The same, counting only a change of time slot.</td></tr>
+                <tr><td>Renumber sections</td><td>Not about where classes go: in the result, the sections of a course
+                    among the Courses trade names, so that section numbers run from the earliest class to the latest.</td></tr>
+            </table>
+            <p>Four examples:</p>
+            <table>
+                <tr><th>Rule</th><th>Courses</th><th>Instructors</th><th>Time Slots</th><th>Limit</th><th>Priority</th><th>Meaning</th></tr>
+                <tr><td>No overlap</td><td>DEPT-3401-* || DEPT-3404-*</td><td></td><td></td><td></td><td></td>
+                    <td>No two of these classes meet at the same time.</td></tr>
+                <tr><td>At most</td><td></td><td>LASTNAME</td><td>after 15:00</td><td>0</td><td></td>
+                    <td>This person teaches nothing that ends after 3 pm.</td></tr>
+                <tr><td>Minimize</td><td></td><td></td><td>before 9:00</td><td></td><td>3</td>
+                    <td>The third goal: as few classes as possible start before 9.</td></tr>
+                <tr><td>Minimize</td><td></td><td></td><td>before 9:00</td><td>5</td><td></td>
+                    <td>No more than 5 classes start before 9.</td></tr>
+            </table>
+        </section>
+
+        <section class="panel" id="schedule">
+            <h2>schedule <span>written by the site</span></h2>
+            <p>The result. You do not need to create this tab: the first workbook you download has it. There is one
+                row per course.</p>
+            <table>
+                <tr><td>Course</td><td>The name to publish. It is the course's name unless a <i>Renumber sections</i>
+                    rule changed it.</td></tr>
+                <tr><td>Original Course</td><td>The course's name in the courses tab.</td></tr>
+                <tr><td>Room</td><td rowspan="2">Where and when the class meets.</td></tr>
+                <tr><td>Slot</td></tr>
+                <tr><td>Days</td><td rowspan="3">The slot's days and times, for reading.</td></tr>
+                <tr><td>Start</td></tr>
+                <tr><td>End</td></tr>
+                <tr><td>Instructors</td><td rowspan="2">Copied from the courses tab.</td></tr>
+                <tr><td>Enrollment</td></tr>
+                <tr><td>Final</td><td>The class's exam period, if it has a final exam.</td></tr>
+                <tr><td>Lock</td><td>Put an x here to keep the class in this room and time slot in the next solve.
+                    Rows with a blank Lock are free to move.</td></tr>
+                <tr><td>Changed</td><td>What the last solve changed in the row: <i>new</i>, or <i>was (the previous
+                    room and slot)</i>.</td></tr>
+                <tr><td>Note</td><td>Copied from the courses tab.</td></tr>
+            </table>
+            <p>You may add a <b>Change Weight</b> column: how much moving that class counts in the
+                <i>Minimize changes</i> rules. Blank is 1; 0 lets the class move freely.</p>
+            <p>Format this tab, reorder its rows, and add columns and rows of your own as you like: a download
+                changes only the values in the columns above, in the rows of courses that are in the courses tab.
+                The tab cannot hold formulas, merged cells, comments, or an Excel table (Format as Table).</p>
+            <p>The <a href="../schedule-visualization/">Schedule Visualization</a> page draws the schedule tab of
+                a workbook too.</p>
+        </section>
+    </main>
+</div>
+<script type="module" src="../version.js"></script>
+</body>
+</html>

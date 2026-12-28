@@ -18,6 +18,7 @@ nav a.current { background: var(--blue); color: #fff; font-weight: 600; }
 .source { color: var(--blue); }
 main { display: grid; grid-template-columns: 340px 1fr; gap: 20px; padding: 24px; align-items: start; }
 @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+main > div { min-width: 0; }  /* a wide table scrolls inside its panel instead of widening the page */
 main.single { display: block; }
 main.cards { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: stretch; }
 .card { display: block; color: inherit; text-decoration: none; }
@@ -25,7 +26,6 @@ main.cards .panel { margin-top: 0; }  /* cards sit side by side, so no stacking 
 .card:hover { border-color: var(--blue); }
 .card h2 { color: var(--blue); }
 .card p { margin: 0; color: var(--muted); }
-.card .soon { color: var(--orange); }
 .panel { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; min-width: 0; }
 .panel + .panel { margin-top: 20px; }
 h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
