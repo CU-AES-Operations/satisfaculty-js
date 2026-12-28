@@ -9,6 +9,7 @@
   "type": "module",
   "dependencies": {
     "highs": "1.16.1",
+    "pdfmake": "0.3.16",
     "xlsx": "0.18.5"
   }
 }

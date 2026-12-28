@@ -49,7 +49,8 @@ files -> src/inputs.js -> data -> src/assignment.js + rules/assignment.js -> src
   writes them to `version.txt`; a local copy shows "local copy".
 - `course-scheduling/index.html` — a placeholder until scheduling is built.
 - `schedule-visualization/index.html` — draws a schedule file (csv or xlsx) as a room-by-time grid per day,
-  with SVG and PNG downloads and a PDF through the print dialog. It is self-contained and has no tests yet.
+  with SVG, PNG and PDF downloads (pdfmake draws the PDF from the SVG). It is self-contained and has no
+  tests yet.
 - `run/assign.js` — the same solve from the command line.
 - `cu-aes/` — CU Boulder Aerospace only: converts the files that department's staff currently keep into the
   standard tables. It is a temporary bridge and will be removed.
@@ -78,9 +79,9 @@ numerical code to check that it does what they intend.
 files or habits goes in that department's folder (`cu-aes/`), together with its tests, so that deleting the
 folder removes it cleanly. The main code should work for any department that supplies the standard tables.
 
-**Library versions in `package.json` must be exact** (no `^` or `~`). The page reads that file and loads
-HiGHS and SheetJS from the jsDelivr CDN at those versions, so the live site uses exactly what the tests ran
-against. Do not write a version number into any page. Dependabot proposes updates.
+**Library versions in `package.json` must be exact** (no `^` or `~`). The pages read that file and load
+HiGHS, SheetJS and pdfmake from the jsDelivr CDN at those versions, so the live site uses exactly what the
+tests ran against. Do not write a version number into any page. Dependabot proposes updates.
 
 **Keep the staff docs current.** `teaching-assignments/docs.html` is what staff go by. In the same change
 as anything they would notice (a table or column, what a value means, a rule or goal in
