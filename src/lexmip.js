@@ -31,12 +31,18 @@ const split = (terms) => ({ indices: terms.map((t) => t[0]), values: terms.map((
 // fraction), so later objectives can never make an earlier one worse.
 //
 // objectives: [{ name, sense: "minimize" | "maximize", terms, tolerance? }]
-// Returns { x, stages: [{ name, value, seconds }] }, or throws if a stage is not optimal.
-export function lexicographicOptimize(highs, problem, objectives, log = () => {}) {
+// options:    { timeLimit, onStage }
+//     timeLimit: the seconds each objective may take (default: as long as it needs). An objective that runs
+//                out of time keeps the best solution found by then and is held at that value. To make sure
+//                there is one, each objective then starts from the solution of the one before.
+//     onStage(stage, x): called as each objective finishes.
+// Returns { x, stages: [{ name, value, seconds, optimal }] }. Throws if an objective ends with no solution.
+export function lexicographicOptimize(highs, problem, objectives, log = () => {}, { timeLimit = Infinity, onStage = () => {} } = {}) {
     const n = problem.vars.length;
     const model = highs.createModel();
     try {
         model.options.set({ output_flag: false });
+        if (timeLimit < Infinity) model.options.set({ time_limit: timeLimit });
         model.addVars(problem.vars.map((v) => v.lo), problem.vars.map((v) => v.hi));
         const allVars = { kind: "range", from: 0, to: n - 1 };
         const { integer, continuous } = highs.constants.variableType;
@@ -51,17 +57,26 @@ export function lexicographicOptimize(highs, problem, objectives, log = () => {}
             for (const [j, c] of objective.terms) cost[j] = c;
             model.changeColsCost(allVars, cost);
             model.changeObjectiveSense(minimize ? highs.constants.objectiveSense.minimize : highs.constants.objectiveSense.maximize);
+            if (timeLimit < Infinity) {
+                model.zeroAllClocks();  // the time limit is for this objective alone
+                if (x) model.setSolution({ colValue: x });
+            }
 
             const start = performance.now();
             model.run();
             const seconds = (performance.now() - start) / 1000;
-            if (model.getModelStatus() !== highs.constants.modelStatus.optimal) {
-                throw new Error(`"${objective.name}": solver status ${model.getModelStatus()} (7 = optimal, 8 = infeasible)`);
+            const status = model.getModelStatus();
+            const optimal = status === highs.constants.modelStatus.optimal;
+            const outOfTime = status === highs.constants.modelStatus.timeLimit &&
+                model.info.get("primal_solution_status") === highs.constants.solutionStatus.feasible;
+            if (!optimal && !outOfTime) {
+                throw new Error(`"${objective.name}": solver status ${status} (7 = optimal, 8 = infeasible, 13 = out of time)`);
             }
             x = Array.from(model.getSolution().colValue, (value, j) => (problem.vars[j].integer ? Math.round(value) : value));
             const value = model.getObjectiveValue();
-            stages.push({ name: objective.name, value, seconds });
-            log(`${objective.name}: ${value.toFixed(3)}  (${seconds.toFixed(2)} s)`);
+            stages.push({ name: objective.name, value, seconds, optimal });
+            log(`${objective.name}: ${value.toFixed(3)}  (${seconds.toFixed(2)} s${optimal ? "" : ", out of time"})`);
+            onStage(stages.at(-1), x);
 
             // Lock this objective before moving on.
             if (objective.terms.length > 0) {

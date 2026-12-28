@@ -52,7 +52,8 @@ const TABLES = ["preferences", "forced", "banned", "limits", "courses", "faculty
 export const tableNamed = (name) => TABLES.find((t) => name.toLowerCase().includes(t));
 
 // files: [{ name, bytes }]. XLSX is the SheetJS library. Returns { tableName: [rowObject, ...] }.
-export function readTables(XLSX, files) {
+// named: which table a tab or file name stands for (scheduling has its own tables: see scheduling-inputs.js).
+export function readTables(XLSX, files, named = tableNamed) {
     const tables = {};
     for (const file of files) {
         // Decode csv as UTF-8 ourselves so that accented names survive.
@@ -64,7 +65,7 @@ export function readTables(XLSX, files) {
         // "assignments.xlsx" would have every tab that is not a table read as the assignments.
         const ownFile = workbook.SheetNames.length === 1;
         for (const sheetName of workbook.SheetNames) {
-            const table = tableNamed(sheetName) ?? (ownFile ? tableNamed(file.name) : undefined);
+            const table = named(sheetName) ?? (ownFile ? named(file.name) : undefined);
             if (!table) continue;
             if (tables[table]) throw new Error(`Found the "${table}" table twice (second time in ${file.name})`);
             const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: "" });
@@ -79,9 +80,9 @@ export function readTables(XLSX, files) {
 // Words rather than symbols, because a spreadsheet reads a cell starting with "=" as a formula.
 const OPERATORS = { "at most": "<=", "at least": ">=", "exactly": "==" };
 
-const text = (row, column) => String(row[column] ?? "").trim();
+export const text = (row, column) => String(row[column] ?? "").trim();
 
-function number(row, column, where) {
+export function number(row, column, where) {
     const value = Number(row[column]);
     if (text(row, column) === "" || Number.isNaN(value)) throw new Error(`${where}: "${column}" must be a number`);
     return value;

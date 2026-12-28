@@ -25,12 +25,14 @@ export const COLUMNS = ["Course", "Faculty", "Sections", "TC", "Rank", "Lock", "
 
 // A blank workbook to start from, as the bytes of an .xlsx file: a tab for each input table, holding only
 // its column names. It has no assignments tab: writeAssignments adds that, with its highlight.
-export function blankWorkbook(XLSX) {
+// columns: { table: [column name] }. rows: { table: [{ column name: value }] } fills the tabs in (default: blank).
+export function blankWorkbook(XLSX, columns = INPUT_COLUMNS, rows = {}) {
+    const WIDE = ["Name", "Faculty", "Course", "Courses", "Instructors", "Labels", "Rooms", "Time Slots", "With", "Note"];
     const book = XLSX.utils.book_new();
-    for (const [table, columns] of Object.entries(INPUT_COLUMNS)) {
-        const sheet = XLSX.utils.aoa_to_sheet([columns]);
+    for (const [table, titles] of Object.entries(columns)) {
+        const sheet = XLSX.utils.aoa_to_sheet([titles, ...(rows[table] ?? []).map((row) => titles.map((title) => row[title] ?? ""))]);
         // Wide enough for names and course titles.
-        sheet["!cols"] = columns.map((title) => ({ wch: ["Name", "Faculty", "Course", "Courses"].includes(title) ? 45 : 18 }));
+        sheet["!cols"] = titles.map((title) => ({ wch: WIDE.includes(title) ? 45 : 18 }));
         XLSX.utils.book_append_sheet(book, sheet, table);
     }
     return new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
