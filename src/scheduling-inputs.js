@@ -26,7 +26,9 @@
 //                                              Off: anything here leaves the rule out
 //   schedule     Course, Original Course, Room, Slot, ..., Lock, Change Weight
 //                                              (optional table: a previous result, as downloaded. A row with
-//                                              anything in its Lock column keeps its room and time slot.)
+//                                              anything in its Lock column keeps its room and time slot.
+//                                              Change Weight: how much moving the class counts in the
+//                                              "Minimize changes" rules; blank is 1.)
 //
 // Labels are separated by ";". An expression picks things by name or label: see labels.js. In an expression
 // about time slots, a word can also be a day the slot meets (M, T, W, TH, F), "before 9:00" (the class starts
@@ -116,8 +118,9 @@ const CELL_TITLES = { courses: "Courses", instructors: "Instructors", rooms: "Ro
 //   rules:       [{ row, type, text, courses, instructors, rooms, slots, with, value, limit, priority, tolerance, off, note }]
 //                                                  courses, instructors, rooms, slots, with: lists of indices,
 //                                                  or null where the cell is blank
-//   previous:    [{ c, r, t, lock, weight, published }]   the schedule tab: course c was in room r at slot t
-//                                                  (-1: a room or slot that is no longer listed)
+//   previous:    [{ c, r, t, lock, weight, published, where }]   the schedule tab: course c was in room r at
+//                                                  slot t (-1: a room or slot that is no longer listed);
+//                                                  where: the room and slot as written there
 export function buildData(tables, ruleTypes) {
     for (const required of ["courses", "rooms", "time slots"]) {
         if (!tables[required]?.length) throw new Error(`Missing or empty table: ${required}`);
@@ -183,8 +186,9 @@ export function buildData(tables, ruleTypes) {
         });
         delete course.instructorNames;
     });
-    for (const name of labelsOf.keys()) {
-        if (name && !instructorIndex.has(name)) warnings.push(`instructors: "${name}" teaches no course in the courses table`);
+    for (const row of tables.instructors ?? []) {
+        const name = text(row, "instructor");
+        if (name && !instructorIndex.has(name.toLowerCase())) warnings.push(`instructors: "${name}" teaches no course in the courses table`);
     }
 
     // The things (by index) that an expression picks; null for a blank cell. Words that fit nothing are reported.
@@ -200,7 +204,7 @@ export function buildData(tables, ruleTypes) {
         try { tree = parseExpression(cell); } catch (error) { throw new Error(`${where}: ${error.message}`); }
         if (tree === null) return null;
         const unknown = wordsOf(tree).filter((word) => !known(word) && !things.some((thing) => has(thing)(word)));
-        for (const word of unknown) warnings.push(`${where}: no ${what} is called or labeled "${word.text}"`);
+        if (unknown.length) warnings.push(`${where}: no ${what} is called or labeled ${unknown.map((word) => `"${word.text}"`).join(", ")}`);
         const picked = things.flatMap((thing, index) => (picks(tree, has(thing)) ? [index] : []));
         if (picked.length === 0 && unknown.length === 0) warnings.push(`${where}: "${String(cell).trim()}" picks no ${what}`);
         return picked;
@@ -276,6 +280,7 @@ export function buildData(tables, ruleTypes) {
             c, r, t, lock,
             weight: text(row, "change weight") === "" ? 1 : number(row, "change weight", `schedule: ${name}`),
             published: text(row, "course"),
+            where: `${text(row, "room")}, ${text(row, "slot")}`,
         });
     }
 

@@ -1,9 +1,11 @@
 // Put a result back into the workbook it came from, changing as little of the file as possible.
 //
 // An .xlsx file is a zip of XML files, one per tab. Writing a whole workbook with SheetJS would drop its
-// formatting, so this edits the XML of the assignments tab directly and leaves every other part of the file
-// exactly as it was. In the assignments tab it changes only the values of cells in the columns below, and
-// only where the value is different: cell formatting, row order, other columns and other rows all stay.
+// formatting, so this edits the XML of the result's tab directly and leaves every other part of the file
+// exactly as it was. In that tab it changes only the values of cells in the result's columns, and only where
+// the value is different: cell formatting, row order, other columns and other rows all stay.
+//
+// Teaching assignments go into the assignments tab (course scheduling: see writeSchedule at the bottom):
 //
 //   Course, Faculty, Sections, TC, Rank, Lock    the result, as in the page's table
 //   Changed                                      what this result changed in the row, compared with the tab
@@ -16,10 +18,12 @@
 //   3. people left over get new rows under the course's last row, and rows left over are deleted.
 // Rows whose course or faculty is not in the input tables are left alone.
 //
-// A workbook with no assignments tab gets one, with a conditional-formatting rule that highlights the rows
+// A workbook with no tab for the result gets one, with a conditional-formatting rule that highlights the rows
 // that have something in Changed. That rule is ordinary Excel formatting: staff can restyle or delete it.
 
 import { tableNamed, COLUMNS as INPUT_COLUMNS } from "./inputs.js";
+import { tableNamed as scheduleTableNamed } from "./scheduling-inputs.js";
+import { COLUMNS as SCHEDULE_COLUMNS } from "./scheduling-solve.js";
 
 export const COLUMNS = ["Course", "Faculty", "Sections", "TC", "Rank", "Lock", "Changed"];
 
@@ -79,10 +83,17 @@ function cellXml(ref, style, value) {
     return `${open} t="inlineStr"><is><t xml:space="preserve">${escapeXml(String(value))}</t></is></c>`;
 }
 
-// XLSX is the SheetJS library; bytes is the workbook file; rows is the result (see solve.js).
-// Returns { bytes, removed, warnings }: the updated file, the rows deleted from the tab as [{ course, faculty }],
-// and what the person downloading it should be told.
-export function writeAssignments(XLSX, bytes, rows, facultyNames) {
+// Edit one tab of a workbook in place (see the top of this file). XLSX is the SheetJS library; bytes is the file.
+// tab: { table, named, columns, widths }
+//     table: which table the tab holds, and named(tab name) says which table a tab name stands for;
+//     columns: the column names to write (missing ones are added after the tab's last column);
+//     widths: { column name: width } for a tab that has to be added.
+// plan(existing) decides what happens to the rows. existing: [{ row, get(column name) }], the tab's rows from
+// top to bottom (row = row number in the tab). It returns
+//     { updates: [{ row, values }], inserts: [{ after, values }], deletes: [row number] }
+// where values is { column name: value } and "after" is the row number to insert below (null = bottom of the tab).
+// Returns { bytes, warnings }: the updated file, and what the person downloading it should be told.
+function editTab(XLSX, bytes, tab, plan) {
     const { decode_range, encode_range, encode_col, decode_col } = XLSX.utils;
     const zip = XLSX.CFB.read(bytes, { type: "array" });
     const part = (path) => zip.FileIndex[zip.FullPaths.findIndex((p) => p.replace(/^Root Entry\//, "") === path)];
@@ -93,9 +104,9 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
         else XLSX.CFB.utils.cfb_add(zip, path, content);
     };
 
-    // Find the assignments tab, or add an empty one.
+    // Find the tab, or add an empty one.
     const book = XLSX.read(bytes, { type: "array" });
-    let name = book.SheetNames.find((n) => tableNamed(n) === "assignments");
+    let name = book.SheetNames.find((n) => tab.named(n) === tab.table);
     let path;
     if (name) {
         const tag = read("xl/workbook.xml").match(/<sheet\b[^>]*>/g).find((t) => t.includes(`name="${escapeXml(name)}"`));
@@ -103,13 +114,14 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
         const target = /Target="([^"]+)"/.exec(read("xl/_rels/workbook.xml.rels").match(/<Relationship\b[^>]*>/g).find((t) => t.includes(`Id="${id}"`)))[1];
         path = target.startsWith("/") ? target.slice(1) : "xl/" + target;
     } else {
-        name = "assignments";
-        path = "xl/worksheets/satisfaculty-assignments.xml";
+        name = tab.table;
+        path = `xl/worksheets/satisfaculty-${tab.table}.xml`;
+        const relation = "rIdSatisfaculty" + tab.table[0].toUpperCase() + tab.table.slice(1);
         const sheetId = 1 + Math.max(...[...read("xl/workbook.xml").matchAll(/sheetId="(\d+)"/g)].map((m) => Number(m[1])));
         const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         // The highlight for changed rows: a fill added to the workbook's list of conditional formats, and a
-        // rule in the new tab that uses it wherever column G (Changed) is not blank.
+        // rule in the new tab that uses it wherever the Changed column is not blank.
         let rule = "";
         const formats = /<dxfs count="(\d+)"\s*(\/?)>/.exec(read("xl/styles.xml"));
         if (formats) {
@@ -117,16 +129,17 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
             write("xl/styles.xml", read("xl/styles.xml")
                 .replace(formats[0], `<dxfs count="${Number(formats[1]) + 1}">` + (formats[2] ? "</dxfs>" : ""))
                 .replace("</dxfs>", fill + "</dxfs>"));
-            rule = `<conditionalFormatting sqref="A2:G1048576"><cfRule type="expression" dxfId="${formats[1]}" priority="1">` +
-                `<formula>$G2&lt;&gt;""</formula></cfRule></conditionalFormatting>`;
+            const changed = encode_col(tab.columns.indexOf("Changed")), last = encode_col(tab.columns.length - 1);
+            rule = `<conditionalFormatting sqref="A2:${last}1048576"><cfRule type="expression" dxfId="${formats[1]}" priority="1">` +
+                `<formula>$${changed}2&lt;&gt;""</formula></cfRule></conditionalFormatting>`;
         }
-        // Wide enough to read the Course, Faculty and Changed columns (A, B and G).
-        const widths = '<cols><col min="1" max="1" width="55" customWidth="1"/><col min="2" max="2" width="28" customWidth="1"/>' +
-            '<col min="7" max="7" width="28" customWidth="1"/></cols>';
+        // Wide enough to read the columns that hold names.
+        const widths = "<cols>" + tab.columns.flatMap((title, c) => (tab.widths[title]
+            ? [`<col min="${c + 1}" max="${c + 1}" width="${tab.widths[title]}" customWidth="1"/>`] : [])).join("") + "</cols>";
         write(path, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${main}">${widths}<sheetData/>${rule}</worksheet>`);
-        write("xl/workbook.xml", read("xl/workbook.xml").replace("</sheets>", `<sheet name="${name}" sheetId="${sheetId}" r:id="rIdSatisfaculty"/></sheets>`));
+        write("xl/workbook.xml", read("xl/workbook.xml").replace("</sheets>", `<sheet name="${name}" sheetId="${sheetId}" r:id="${relation}"/></sheets>`));
         write("xl/_rels/workbook.xml.rels", read("xl/_rels/workbook.xml.rels").replace("</Relationships>",
-            `<Relationship Id="rIdSatisfaculty" Type="${office}/worksheet" Target="/${path}"/></Relationships>`));
+            `<Relationship Id="${relation}" Type="${office}/worksheet" Target="/${path}"/></Relationships>`));
         write("[Content_Types].xml", read("[Content_Types].xml").replace("</Types>",
             `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`));
     }
@@ -143,35 +156,29 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
     const range = empty ? { s: { r: 0, c: 0 }, e: { r: 0, c: -1 } } : decode_range(sheet["!ref"]);
     const valueAt = (row, c) => sheet[encode_col(c) + row]?.v;
     const headerRow = range.s.r + 1;
-    const column = {};  // column name -> column index, adding the columns that are missing after the last one
+    const column = {};  // column name, in lower case -> column index, adding the columns that are missing after the last one
     for (let c = range.s.c; c <= range.e.c; c++) column[String(valueAt(headerRow, c) ?? "").trim().toLowerCase()] ??= c;
     const edits = new Map();  // row number -> [[column index, value]]
     const edit = (row, c, value) => edits.set(row, [...(edits.get(row) ?? []), [c, value]]);
-    for (const title of COLUMNS) {
+    for (const title of tab.columns) {
         if (!(title.toLowerCase() in column)) {
             column[title.toLowerCase()] = ++range.e.c;
             edit(headerRow, range.e.c, title);
         }
     }
     const existing = [];
-    for (let row = headerRow + 1; row <= range.e.r + 1; row++) {
-        const value = (title) => valueAt(row, column[title]);
-        existing.push({ row, course: String(value("course") ?? "").trim(), faculty: String(value("faculty") ?? "").trim(), sections: value("sections") ?? "" });
-    }
+    for (let row = headerRow + 1; row <= range.e.r + 1; row++) existing.push({ row, get: (title) => valueAt(row, column[title.toLowerCase()]) });
 
-    // What each row of the result holds, by column, and which of those cells differ from what is there.
-    const plan = planRows(existing, rows, facultyNames);
-    const values = ({ to, changed }) => ({
-        course: to.course, faculty: to.faculty, sections: to.sections, tc: Number(to.tc.toFixed(2)),
-        rank: to.rank, lock: to.lock, changed,
-    });
-    for (const update of plan.updates) {
-        for (const [title, value] of Object.entries(values(update))) {
-            const now = valueAt(update.row, column[title]);
-            if (title === "lock" ? blank(now) !== blank(value) : !same(now, value)) edit(update.row, column[title], value);
+    // Which cells of the rows that stay differ from what is there. A Lock cell only counts as different if
+    // it goes from blank to marked or back: whatever mark staff typed stays.
+    const { updates, inserts, deletes } = plan(existing);
+    for (const update of updates) {
+        for (const [title, value] of Object.entries(update.values)) {
+            const c = column[title.toLowerCase()], now = valueAt(update.row, c);
+            if (title === "Lock" ? blank(now) !== blank(value) : !same(now, value)) edit(update.row, c, value);
         }
     }
-    const deleted = new Set(plan.deletes.map((d) => d.row));
+    const deleted = new Set(deletes);
 
     // Rewrite the rows. A row that is neither edited nor moved keeps its original text.
     const original = new Map();  // row number -> its XML
@@ -199,14 +206,14 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
         const inner = [...cells.keys()].sort((a, b) => a - b).map((c) => cells.get(c)).join("");
         out.push(`<row r="${row}"${attributes}>${inner}</row>`);
     };
-    const newRow = (insert) => Object.entries(values(insert)).map(([title, value]) => [column[title], value]);
+    const newRow = (insert) => Object.entries(insert.values).map(([title, value]) => [column[title.toLowerCase()], value]);
     let shift = 0;  // how far rows have moved down so far
     for (const from of [...new Set([...original.keys(), headerRow])].sort((a, b) => a - b)) {
         if (deleted.has(from)) { shift--; continue; }
         emit(from, from + shift, edits.get(from) ?? []);
-        for (const insert of plan.inserts.filter((i) => i.after === from)) emit(null, from + ++shift, newRow(insert));
+        for (const insert of inserts.filter((i) => i.after === from)) emit(null, from + ++shift, newRow(insert));
     }
-    for (const insert of plan.inserts.filter((i) => i.after === null)) emit(null, lastRow + 1, newRow(insert));
+    for (const insert of inserts.filter((i) => i.after === null)) emit(null, lastRow + 1, newRow(insert));
 
     xml = xml.replace(sheetData, () => `<sheetData>${out.join("")}</sheetData>`);
     range.e.r = Math.max(lastRow, headerRow) - 1;
@@ -215,14 +222,58 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
 
     // Formulas in the other tabs are kept as they are, together with the results stored with them.
     const warnings = [];
-    const withFormulas = book.SheetNames.filter((tab) => tab !== name && Object.values(book.Sheets[tab]).some((cell) => cell?.f !== undefined));
+    const withFormulas = book.SheetNames.filter((other) => other !== name && Object.values(book.Sheets[other]).some((cell) => cell?.f !== undefined));
     if (withFormulas.length > 0) {
         warnings.push(`Formulas in other tabs (${withFormulas.join(", ")}) may show old results until the spreadsheet recalculates ` +
             `(in Excel: Ctrl+Alt+F9). Check any that point at a single cell of the ${name} tab: its rows may have moved.`);
     }
-    return {
-        bytes: new Uint8Array(XLSX.CFB.write(zip, { fileType: "zip", type: "array", compression: true })),
-        removed: plan.deletes.map(({ course, faculty }) => ({ course, faculty })),
-        warnings,
-    };
+    return { bytes: new Uint8Array(XLSX.CFB.write(zip, { fileType: "zip", type: "array", compression: true })), warnings };
+}
+
+const cellText = (value) => String(value ?? "").trim();
+
+// Teaching assignments. rows is the result (see solve.js).
+// Returns { bytes, removed, warnings }: the updated file, the rows deleted from the tab as [{ course, faculty }],
+// and what the person downloading it should be told.
+export function writeAssignments(XLSX, bytes, rows, facultyNames) {
+    const values = ({ to, changed }) => ({
+        Course: to.course, Faculty: to.faculty, Sections: to.sections, TC: Number(to.tc.toFixed(2)), Rank: to.rank, Lock: to.lock, Changed: changed,
+    });
+    let removed;
+    const tab = { table: "assignments", named: tableNamed, columns: COLUMNS, widths: { Course: 55, Faculty: 28, Changed: 28 } };
+    const { bytes: updated, warnings } = editTab(XLSX, bytes, tab, (existing) => {
+        const now = existing.map(({ row, get }) => ({ row, course: cellText(get("Course")), faculty: cellText(get("Faculty")), sections: get("Sections") ?? "" }));
+        const plan = planRows(now, rows, facultyNames);
+        removed = plan.deletes.map(({ course, faculty }) => ({ course, faculty }));
+        return {
+            updates: plan.updates.map((update) => ({ row: update.row, values: values(update) })),
+            inserts: plan.inserts.map((insert) => ({ after: insert.after, values: values(insert) })),
+            deletes: plan.deletes.map((gone) => gone.row),
+        };
+    });
+    return { bytes: updated, removed, warnings };
+}
+
+// Course scheduling. rows is the result (see scheduling-solve.js): one row per course, which goes into the
+// schedule tab's row for that course, found by its Original Course. Courses that have no row yet get one at
+// the bottom. Rows for anything that is not in the result (a class added by hand, say) are left as they are.
+// Returns { bytes, warnings }.
+export function writeSchedule(XLSX, bytes, rows) {
+    const tab = { table: "schedule", named: scheduleTableNamed, columns: SCHEDULE_COLUMNS,
+        widths: { "Course": 18, "Original Course": 18, "Room": 18, "Slot": 24, "Instructors": 28, "Final": 18, "Changed": 34, "Note": 50 } };
+    const left = [];
+    const { bytes: updated, warnings } = editTab(XLSX, bytes, tab, (existing) => {
+        const rowOf = new Map();  // course name -> the row number of its row
+        for (const { row, get } of existing) rowOf.set((cellText(get("Original Course")) || cellText(get("Course"))).toLowerCase(), row);
+        const has = (row) => rowOf.has(row["Original Course"].toLowerCase());
+        const ours = new Set(rows.map((row) => row["Original Course"].toLowerCase()));
+        left.push(...existing.map(({ get }) => cellText(get("Original Course")) || cellText(get("Course"))).filter((name) => name && !ours.has(name.toLowerCase())));
+        return {
+            updates: rows.filter(has).map((row) => ({ row: rowOf.get(row["Original Course"].toLowerCase()), values: row })),
+            inserts: rows.filter((row) => !has(row)).map((row) => ({ after: null, values: row })),
+            deletes: [],
+        };
+    });
+    if (left.length) warnings.push(`Rows of the schedule tab that are not courses in the courses table were left as they are: ${left.join(", ")}`);
+    return { bytes: updated, warnings };
 }

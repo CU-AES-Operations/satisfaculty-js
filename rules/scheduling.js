@@ -15,7 +15,7 @@ const BACK_TO_BACK = 30;  // two classes are back to back if the second starts a
 // The classes that a row picks with its Courses, Instructors, Rooms and Time Slots cells:
 const classes = (r) => ({ courses: r.courses, instructors: r.instructors, rooms: r.rooms, slots: r.slots });
 
-// For each rule: make(r) gives a constraint, or a goal { name, sense, terms }.
+// For each rule: make(r) gives a constraint, or a goal { name, sense, terms }. (A rule without make is not part of the solve.)
 //   needs: the cells it cannot do without.   with: what its With cell picks.   value: "time" if its Value is a time of day.
 export const RULES = {
     // The number of classes picked.
@@ -45,12 +45,16 @@ export const RULES = {
     "room fill": { needs: ["value"], make: (r) => RoomFill(r.text, r.value, classes(r)) },
     "minimize changes": { make: (r) => MinimizeChanges(r.text, false, classes(r)) },
     "minimize time changes": { make: (r) => MinimizeChanges(r.text, true, classes(r)) },
+
+    // Not a rule about where classes go: it renames the result. The listed sections of a course swap names so
+    // that the section numbers run from the earliest class to the latest (see scheduling-solve.js).
+    "renumber sections": { needs: ["courses"] },
 };
 
 // The rows that are switched on, each as { constraint } or { goal }.
 // A goal has a Priority. A goal with a Limit and no Priority is a constraint: it must reach that Limit.
 function made(data) {
-    return data.rules.filter((r) => !r.off).map((r) => {
+    return data.rules.filter((r) => !r.off && RULES[r.type].make).map((r) => {
         const rule = RULES[r.type].make(r);
         if (!rule.terms) {
             if (r.priority !== null) throw new Error(`rules row ${r.row}: this rule must hold, so it cannot have a Priority`);
@@ -72,3 +76,6 @@ export const constraints = (data) => [
 
 // The goals, most important first. Goals with the same Priority are solved together (see scheduling-solve.js).
 export const objectives = (data) => made(data).flatMap((rule) => (rule.goal ? [rule.goal] : [])).sort((a, b) => a.priority - b.priority);
+
+// The groups of sections to renumber in the result: a list of courses for each "Renumber sections" row.
+export const renumbering = (data) => data.rules.filter((r) => !r.off && r.type === "renumber sections").map((r) => r.courses);

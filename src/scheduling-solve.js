@@ -5,16 +5,42 @@ import { ScheduleModel, sum, times } from "./scheduling.js";
 import { clock } from "./scheduling-inputs.js";
 
 // The columns of the result: the schedule tab of the workbook, and the csv file.
-export const COLUMNS = ["Course", "Original Course", "Room", "Slot", "Days", "Start", "End", "Instructors", "Enrollment", "Final", "Lock", "Note"];
+//   Course           the name to publish: the course's name, unless a "Renumber sections" rule swapped it
+//   Original Course  the course's name in the courses table
+//   Changed          what this result changed, compared with the schedule tab as it was:
+//                    blank, "new", or "was <room>, <slot>"
+export const COLUMNS = ["Course", "Original Course", "Room", "Slot", "Days", "Start", "End", "Instructors", "Enrollment", "Final", "Lock", "Changed", "Note"];
+
+// The name each course is published under. groups: lists of courses, one for each "Renumber sections" rule.
+// Within a group, the sections of one course (names that differ only after the last "-") swap names so that
+// the lowest section number goes to the class that starts earliest in the day, and so on.
+function publishedNames(data, schedule, groups) {
+    const names = data.courses.map((course) => course.name);
+    const inOrder = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+    for (const group of groups) {
+        for (const sections of Map.groupBy(group, (c) => names[c].replace(/-[^-]*$/, "")).values()) {
+            const free = sections.map((c) => data.courses[c].name).sort(inOrder);
+            const start = (c) => data.slots[schedule[c].t].start;
+            const earliestFirst = [...sections].sort((a, b) => start(a) - start(b) || inOrder(data.courses[a].name, data.courses[b].name));
+            earliestFirst.forEach((c, k) => { names[c] = free[k]; });
+        }
+    }
+    return names;
+}
 
 // One row per course, in the order of the courses table: where and when it meets.
-function rowsOf(model, x) {
+function rowsOf(model, x, renumber = []) {
     const { courses, rooms, slots, instructors, previous } = model.data;
-    const locked = new Set(previous.filter((was) => was.lock).map((was) => was.c));
-    return model.schedule(x).map((key, c) => {
-        const course = courses[c], slot = slots[key.t];
+    const before = new Map(previous.map((was) => [was.c, was]));
+    const schedule = model.schedule(x);
+    const names = publishedNames(model.data, schedule, renumber);
+    return schedule.map((key, c) => {
+        const course = courses[c], slot = slots[key.t], was = before.get(c);
+        let changed = "";
+        if (previous.length > 0 && !was) changed = "new";
+        if (was && (was.r !== key.r || was.t !== key.t)) changed = `was ${was.where}`;
         return {
-            "Course": course.name,
+            "Course": names[c],
             "Original Course": course.name,
             "Room": rooms[key.r].name,
             "Slot": slot.name,
@@ -24,14 +50,16 @@ function rowsOf(model, x) {
             "Instructors": course.instructors.map((i) => instructors[i].name).join("; "),
             "Enrollment": course.enrollment,
             "Final": model.examPeriod(key)?.text ?? "",
-            "Lock": locked.has(c) ? "x" : "",
+            "Lock": was?.lock ? "x" : "",
+            "Changed": changed,
             "Note": course.note,
         };
     });
 }
 
-// constraints, objectives: as listed in rules/scheduling.js. options: { timeLimit, onStage } (see lexmip.js);
-// onStage(stage, rows) gets the schedule as it stands after each stage.
+// constraints, objectives: as listed in rules/scheduling.js.
+// options: { timeLimit, onStage, renumber }. timeLimit: see lexmip.js. onStage(stage, rows) gets the schedule as
+// it stands after each stage. renumber: the groups of sections to rename in the result (see publishedNames).
 // Returns { rows,                                            the schedule (see COLUMNS)
 //           stages: [{ name, value, seconds, optimal }],     one per solve
 //           goals: [{ name, row, priority, sense, value, optimal }] }   one per goal: its value in the schedule
@@ -59,11 +87,11 @@ export function solveSchedule(highs, data, constraints, objectives, log = () => 
     if (stages.length === 0) stages.push({ name: "Any schedule that keeps the rules", sense: "minimize", terms: [] });
 
     const { x, stages: solved } = lexicographicOptimize(highs, model.problem, stages, log,
-        { timeLimit: options.timeLimit, onStage: (stage, solution) => options.onStage?.(stage, rowsOf(model, solution)) });
+        { timeLimit: options.timeLimit, onStage: (stage, solution) => options.onStage?.(stage, rowsOf(model, solution, options.renumber)) });
 
     const optimal = new Map(stages.map((stage, s) => [stage.priority, solved[s].optimal]));
     return {
-        rows: rowsOf(model, x),
+        rows: rowsOf(model, x, options.renumber),
         stages: solved,
         goals: goals.map((goal) => ({
             name: goal.name, row: goal.row, priority: goal.priority, sense: goal.sense,

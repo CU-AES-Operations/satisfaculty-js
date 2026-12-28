@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import loadHighs from "highs";
 import { buildData } from "../src/scheduling-inputs.js";
 import { solveSchedule } from "../src/scheduling-solve.js";
-import { RULES, constraints, objectives } from "../rules/scheduling.js";
+import { RULES, constraints, objectives, renumbering } from "../rules/scheduling.js";
 
 const highs = await loadHighs();
 
@@ -21,7 +21,7 @@ function solve({ courses, rooms, slots, rules = [], instructors = [], schedule =
         courses: lower(courses), rooms: lower(rooms), "time slots": lower(slots), rules: lower(rules),
         instructors: lower(instructors), schedule: lower(schedule),
     }, RULES);
-    const { rows, goals, stages } = solveSchedule(highs, data, constraints(data), objectives(data), () => {}, options);
+    const { rows, goals, stages } = solveSchedule(highs, data, constraints(data), objectives(data), () => {}, { ...options, renumber: renumbering(data) });
     return {
         where: Object.fromEntries(rows.map((row) => [row.Course, `${row.Room} ${row.Slot}`])),
         goals: goals.map((goal) => Math.round(goal.value * 1000) / 1000),
@@ -240,6 +240,33 @@ test("Minimize changes and Minimize time changes compare with the schedule tab",
     assert.equal(where.A, "Nook M9");
     assert.equal(where.B, "Nook M10");
     assert.deepEqual(goals, [1, 2]);  // the new course counts as changed; A changed room but not time
+});
+
+test("the Changed column says what moved since the schedule tab was written", () => {
+    const inputs = {
+        courses: [course("A", "Ada", 10), course("B", "Bo", 10, { "Time Slots": "M11" }), course("New", "Cy", 10)],
+        rooms: [room("Den", 30), room("Nook", 30)],
+        slots: MORNING,
+    };
+    const changed = (rows) => Object.fromEntries(rows.map((row) => [row.Course, row.Changed]));
+    assert.deepEqual(changed(solve(inputs).rows), { A: "", B: "", New: "" });  // nothing to compare with
+    const { rows } = solve({ ...inputs, schedule: [{ Course: "A", Room: "Nook", Slot: "M10", Lock: "x" }, { Course: "B", Room: "Nook", Slot: "M10" }] });
+    assert.deepEqual(changed(rows), { A: "", B: "was Nook, M10", New: "new" });
+    assert.deepEqual(rows.map((row) => row.Lock), ["x", "", ""]);
+});
+
+test("Renumber sections: section numbers run from the earliest class to the latest", () => {
+    const at = (Slot) => ({ "Time Slots": Slot });
+    const { rows } = solve({
+        courses: [course("L-011", "Ada", 10, at("M11")), course("L-012", "Bo", 10, at("M9")), course("L-013", "Cy", 10, at("M10")),
+            course("X-001", "Di", 10, at("M10")), course("X-002", "Ed", 10, at("M9")), course("L-010", "Flo", 10, at("M11"))],
+        rooms: [room("Den", 30), room("Nook", 30), room("Loft", 30)],
+        slots: MORNING,
+        rules: [rule("Renumber sections", { Courses: "L-011 || L-012 || L-013 || X-*" })],
+    });
+    // Each course keeps its room and time; only the name it is published under changes. L and X are numbered separately.
+    assert.deepEqual(rows.map((row) => `${row["Original Course"]} -> ${row.Course} ${row.Slot}`),
+        ["L-011 -> L-013 M11", "L-012 -> L-011 M9", "L-013 -> L-012 M10", "X-001 -> X-002 M10", "X-002 -> X-001 M9", "L-010 -> L-010 M11"]);
 });
 
 test("Final exams: at most two in a day, none at the same time", () => {

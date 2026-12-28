@@ -65,7 +65,7 @@ test("words about time slots: days, before and after", () => {
 
 test("a word that fits nothing is reported, and so is an expression that picks nothing", () => {
     assert.deepEqual(build({ rules: [{ Rule: "No overlap", Courses: "A-1 || A-3 || Dropped" }] }).warnings,
-        ["Ignored: Dropped", 'rules row 2, Courses: no course is called or labeled "A-3"', 'rules row 2, Courses: no course is called or labeled "Dropped"']);
+        ["Ignored: Dropped", 'rules row 2, Courses: no course is called or labeled "A-3", "Dropped"']);
     assert.deepEqual(build({ rules: [{ Rule: "Minimize", Rooms: "Lab && !Nook", Priority: 1 }] }).warnings.slice(1),
         ['rules row 2, Rooms: "Lab && !Nook" picks no room']);
     assert.deepEqual(build({ rules: [{ Rule: "Minimize", "Time Slots": "F && after 20:00", Priority: 1 }] }).warnings.slice(1),
@@ -80,7 +80,7 @@ test("the instructors table gives labels to the people in the courses table", ()
     });
     assert.deepEqual(data.instructors[1].labels, ["Teaching", "Part time"]);
     assert.deepEqual(data.rules[0].instructors, [0]);
-    assert.deepEqual(warnings.slice(1), ['instructors: "zed" teaches no course in the courses table']);
+    assert.deepEqual(warnings.slice(1), ['instructors: "Zed" teaches no course in the courses table']);
 });
 
 test("a rule row", () => {
@@ -111,8 +111,8 @@ test("the schedule tab: the previous result and its locks", () => {
     const schedule = [{ Course: "A-9", "Original Course": "A-1", Room: "Den", Slot: "MW9", Days: "MW", Lock: "x", "Change Weight": 3 },
         { Course: "A-2", Room: "Gone", Slot: "TTH14" }, { Course: "Old", Room: "Den", Slot: "MW9" }];
     assert.deepEqual(build({ schedule }).data.previous, [
-        { c: 0, r: 0, t: 0, lock: true, weight: 3, published: "A-9" },
-        { c: 1, r: -1, t: 1, lock: false, weight: 1, published: "A-2" },
+        { c: 0, r: 0, t: 0, lock: true, weight: 3, published: "A-9", where: "Den, MW9" },
+        { c: 1, r: -1, t: 1, lock: false, weight: 1, published: "A-2", where: "Gone, TTH14" },
     ]);
     const locked = (cells) => () => build({ schedule: [{ Course: "A-1", Room: "Den", Slot: "MW9", Lock: "x", ...cells }] });
     assert.throws(locked({ Room: "Gone" }), /"A-1" is locked in room "Gone", which is not in the rooms table/);
