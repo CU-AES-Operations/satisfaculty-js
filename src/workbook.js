@@ -257,22 +257,26 @@ export function writeAssignments(XLSX, bytes, rows, facultyNames) {
 // Course scheduling. rows is the result (see scheduling-solve.js): one row per course, which goes into the
 // schedule tab's row for that course, found by its Original Course. Courses that have no row yet get one at
 // the bottom. Rows for anything that is not in the result (a class added by hand, say) are left as they are.
+// Changed says how the row differs from the tab as it was: blank, "new", or "was <room>, <slot>".
 // Returns { bytes, warnings }.
 export function writeSchedule(XLSX, bytes, rows) {
     const tab = { table: "schedule", named: scheduleTableNamed, columns: SCHEDULE_COLUMNS,
         widths: { "Course": 18, "Original Course": 18, "Room": 18, "Slot": 24, "Instructors": 28, "Final": 18, "Changed": 34, "Note": 50 } };
     const left = [];
     const { bytes: updated, warnings } = editTab(XLSX, bytes, tab, (existing) => {
-        const rowOf = new Map();  // course name -> the row number of its row
-        for (const { row, get } of existing) rowOf.set((cellText(get("Original Course")) || cellText(get("Course"))).toLowerCase(), row);
-        const has = (row) => rowOf.has(row["Original Course"].toLowerCase());
+        const nameIn = ({ get }) => cellText(get("Original Course")) || cellText(get("Course"));
+        const was = new Map(existing.map((line) => [nameIn(line).toLowerCase(), line]));  // course name -> its row in the tab
         const ours = new Set(rows.map((row) => row["Original Course"].toLowerCase()));
-        left.push(...existing.map(({ get }) => cellText(get("Original Course")) || cellText(get("Course"))).filter((name) => name && !ours.has(name.toLowerCase())));
-        return {
-            updates: rows.filter(has).map((row) => ({ row: rowOf.get(row["Original Course"].toLowerCase()), values: row })),
-            inserts: rows.filter((row) => !has(row)).map((row) => ({ after: null, values: row })),
-            deletes: [],
-        };
+        left.push(...existing.map(nameIn).filter((name) => name && !ours.has(name.toLowerCase())));
+        const firstFill = !rows.some((row) => was.has(row["Original Course"].toLowerCase()));  // nothing to compare with
+        const updates = [], inserts = [];
+        for (const row of rows) {
+            const line = was.get(row["Original Course"].toLowerCase());
+            if (!line) { inserts.push({ after: null, values: { ...row, Changed: firstFill ? "" : "new" } }); continue; }
+            const moved = !same(line.get("Room"), row.Room) || !same(line.get("Slot"), row.Slot);
+            updates.push({ row: line.row, values: { ...row, Changed: moved ? `was ${cellText(line.get("Room"))}, ${cellText(line.get("Slot"))}` : "" } });
+        }
+        return { updates, inserts, deletes: [] };
     });
     if (left.length) warnings.push(`Rows of the schedule tab that are not courses in the courses table were left as they are: ${left.join(", ")}`);
     return { bytes: updated, warnings };

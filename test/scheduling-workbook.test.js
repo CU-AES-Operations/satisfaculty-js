@@ -97,3 +97,12 @@ test("a course added to the courses table gets a row at the bottom, marked new; 
     const row2 = (xml) => /<row r="2".*?<\/row>/s.exec(xml)[0];
     assert.equal(row2(sheetXml(bytes, "sheet6.xml")), row2(sheetXml(edited, "sheet6.xml")));
 });
+
+test("Changed in the workbook compares with the tab as it was in the file, whatever the rows say", () => {
+    const first = writeSchedule(XLSX, template(), solve(template()).rows).bytes;
+    // As after several solves on the page: the rows carry what the last solve changed.
+    const rows = solve(first).rows.map((row) => ({ ...row, Changed: "was somewhere else" }));
+    rows[1] = { ...rows[1], Slot: "M11" };
+    assert.deepEqual(tab(writeSchedule(XLSX, first, rows).bytes).map((row) => [row.Course, row.Slot, row.Changed]),
+        [["A-001", "M10", ""], ["B-001", "M11", "was Den, M9"]]);
+});

@@ -58,10 +58,11 @@ function rowsOf(model, x, renumber = []) {
 }
 
 // constraints, objectives: as listed in rules/scheduling.js.
-// options: { timeLimit, onStage, renumber }. timeLimit: see lexmip.js. onStage(stage, rows) gets the schedule as
-// it stands after each stage. renumber: the groups of sections to rename in the result (see publishedNames).
+// options: { timeLimit, onStage, renumber }. timeLimit: see lexmip.js. onStage(stage, rows, goals) gets the
+// schedule as it stands after each stage, with every goal's value in it; stage.priority says which goals that
+// stage solved. renumber: the groups of sections to rename in the result (see publishedNames).
 // Returns { rows,                                            the schedule (see COLUMNS)
-//           stages: [{ name, value, seconds, optimal }],     one per solve
+//           stages: [{ name, value, seconds, optimal, priority }],   one per solve
 //           goals: [{ name, row, priority, sense, value, optimal }] }   one per goal: its value in the schedule
 export function solveSchedule(highs, data, constraints, objectives, log = () => {}, options = {}) {
     const model = new ScheduleModel(data);
@@ -86,18 +87,22 @@ export function solveSchedule(highs, data, constraints, objectives, log = () => 
     }
     if (stages.length === 0) stages.push({ name: "Any schedule that keeps the rules", sense: "minimize", terms: [] });
 
-    const { x, stages: solved } = lexicographicOptimize(highs, model.problem, stages, log,
-        { timeLimit: options.timeLimit, onStage: (stage, solution) => options.onStage?.(stage, rowsOf(model, solution, options.renumber)) });
+    // Each goal's value in a solution.
+    const valued = (x) => goals.map((goal) => ({
+        name: goal.name, row: goal.row, priority: goal.priority, sense: goal.sense,
+        value: goal.terms.reduce((total, [variable, coefficient]) => total + coefficient * x[variable], 0),
+    }));
+    let s = 0;
+    const { x, stages: solved } = lexicographicOptimize(highs, model.problem, stages, log, {
+        timeLimit: options.timeLimit,
+        onStage: (stage, solution) => options.onStage?.({ ...stage, priority: stages[s++].priority }, rowsOf(model, solution, options.renumber), valued(solution)),
+    });
 
-    const optimal = new Map(stages.map((stage, s) => [stage.priority, solved[s].optimal]));
+    const optimal = new Map(stages.map((stage, k) => [stage.priority, solved[k].optimal]));
     return {
         rows: rowsOf(model, x, options.renumber),
-        stages: solved,
-        goals: goals.map((goal) => ({
-            name: goal.name, row: goal.row, priority: goal.priority, sense: goal.sense,
-            value: goal.terms.reduce((total, [variable, coefficient]) => total + coefficient * x[variable], 0),
-            optimal: optimal.get(goal.priority) ?? true,
-        })),
+        stages: solved.map((stage, k) => ({ ...stage, priority: stages[k].priority })),
+        goals: valued(x).map((goal) => ({ ...goal, optimal: optimal.get(goal.priority) ?? true })),
     };
 }
 
