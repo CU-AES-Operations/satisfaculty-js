@@ -65,7 +65,7 @@
 
 <script type="module">
 import { ROOM_CAPACITY } from "../cu-aes/rooms.js";
-import { drawSchedule, drawingToPng } from "../src/schedule-drawing.js";
+import { drawSchedule, drawingToPng, drawingToPdf } from "../src/schedule-drawing.js";
 
 // The spreadsheet reader comes from the jsDelivr CDN, at exactly the version listed in package.json.
 const versions = (await (await fetch("../package.json")).json()).dependencies;
@@ -209,25 +209,10 @@ dlPng.addEventListener('click', async () => {
     }
 });
 
-// The PDF is one page of exactly the figure's size, drawn from the same SVG by pdfmake, so the text
-// stays text and the lines stay sharp. pdfmake and its font are only fetched when a PDF is asked for.
-async function makePdf() {
-    const cdn = `https://cdn.jsdelivr.net/npm/pdfmake@${versions.pdfmake}/build/`;
-    await import(cdn + 'pdfmake.min.js');   // defines the global pdfMake
-    await import(cdn + 'vfs_fonts.js');     // gives it the Roboto font
-    const pt = 0.75;  // points per SVG pixel
-    const { svg, width, height } = currentRender;
-    return pdfMake.createPdf({
-        pageSize: { width: width * pt, height: height * pt },
-        pageMargins: 0,
-        content: [{ svg, width: width * pt }],
-    });
-}
-
 dlPdf.addEventListener('click', async () => {
     dlPdf.classList.add('busy');
     try {
-        downloadBlob(await (await makePdf()).getBlob(), 'schedule.pdf');
+        downloadBlob(await drawingToPdf(currentRender, versions.pdfmake), 'schedule.pdf');
     } catch (e) {
         setStatus(`PDF export failed: ${e.message || e}`, true);
     } finally {

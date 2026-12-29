@@ -50,14 +50,14 @@
                 <p class="hint"><label>At most <input type="number" id="limit" value="30" min="1"> seconds for each goal</label></p>
                 <ul id="warnings"></ul>
             </section>
+        </div>
+        <div>
             <section class="panel">
                 <h2>Rules that must hold</h2>
                 <p class="hint">Untick a rule to solve without it. The workbook is not changed: to leave a rule out for good,
                     put an x in its Off column.</p>
                 <div id="rules" class="empty">No file chosen yet.</div>
             </section>
-        </div>
-        <div>
             <section class="panel">
                 <h2>Goals, in priority order <span id="goalsDownload"></span><span id="progress"></span></h2>
                 <div id="goals" class="empty scroll tall">No file chosen yet.</div>
@@ -84,11 +84,12 @@
     import { toCSV } from "../src/scheduling-solve.js";
     import { parseExpression, picks, called } from "../src/labels.js";
     import { blankWorkbook, writeSchedule } from "../src/workbook.js";
-    import { drawSchedule, drawingToPng } from "../src/schedule-drawing.js";
+    import { drawSchedule, drawingToPng, drawingToPdf } from "../src/schedule-drawing.js";
     import { RULES, constraints, objectives } from "../rules/scheduling.js";
 
     // The spreadsheet reader comes from the jsDelivr CDN, at exactly the version listed in package.json: the
-    // same version the tests ran against before this page was deployed. (The solver is loaded by worker.js.)
+    // same version the tests ran against before this page was deployed. (The solver is loaded by worker.js,
+    // and the library that makes the pdf of the drawing by src/schedule-drawing.js.)
     const versions = (await (await fetch("../package.json")).json()).dependencies;
     const XLSX = await import(`https://cdn.jsdelivr.net/npm/xlsx@${versions.xlsx}/xlsx.mjs`);
 
@@ -221,11 +222,16 @@
         drawing = drawSchedule(result, data.rooms.map((room) => ({ name: room.name, capacity: room.capacity, shared: shared ? picks(shared, called(room)) : false })));
         $("drawing").innerHTML = drawing.svg;
         $("drawing").classList.remove("empty");
-        const png = el("a", { href: "#", title: "Download schedule.png", onclick: async (event) => {
+        // The png and pdf files are only made when they are asked for.
+        const made = (label, name, make) => el("a", { href: "#", title: `Download ${name}`, onclick: async (event) => {
             event.preventDefault();
-            el("a", { href: URL.createObjectURL(await drawingToPng(drawing)), download: "schedule.png" }).click();
-        } }, "png");
-        $("pictures").replaceChildren("Download: ", ...joined([link("svg", "schedule.svg", drawing.svg, "image/svg+xml"), png]));
+            el("a", { href: URL.createObjectURL(await make()), download: name }).click();
+        } }, label);
+        $("pictures").replaceChildren("Download: ", ...joined([
+            link("svg", "schedule.svg", drawing.svg, "image/svg+xml"),
+            made("png", "schedule.png", () => drawingToPng(drawing)),
+            made("pdf", "schedule.pdf", () => drawingToPdf(drawing, versions.pdfmake)),
+        ]));
     }
 
     // files: [{ name, bytes }]

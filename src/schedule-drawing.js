@@ -160,3 +160,18 @@ export async function drawingToPng({ svg, width, height }, scale = 2) {
         URL.revokeObjectURL(url);
     }
 }
+
+// A PDF of a drawing, as a Blob (browser only): one page of exactly the figure's size, drawn from the same
+// SVG by pdfmake, so the text stays text and the lines stay sharp. pdfmake and its font come from the
+// jsDelivr CDN at the version given (the one in package.json), and only when a PDF is asked for.
+export async function drawingToPdf({ svg, width, height }, pdfmakeVersion) {
+    const cdn = `https://cdn.jsdelivr.net/npm/pdfmake@${pdfmakeVersion}/build/`;
+    await import(cdn + "pdfmake.min.js");   // defines the global pdfMake
+    await import(cdn + "vfs_fonts.js");     // gives it the Roboto font
+    const pt = 0.75;  // points per SVG pixel
+    return pdfMake.createPdf({
+        pageSize: { width: width * pt, height: height * pt },
+        pageMargins: 0,
+        content: [{ svg, width: width * pt }],
+    }).getBlob();
+}
