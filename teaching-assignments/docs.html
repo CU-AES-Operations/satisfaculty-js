@@ -144,13 +144,15 @@
             <table>
                 <tr><td>Type</td><td><i>Offering</i>: the rule is about the total TC taught in the group.
                     <i>Teaching</i>: it is about the TC that any one person teaches in the group.
-                    <i>Individual</i>: it is about the TC that the person named in the Faculty column teaches in the group.</td></tr>
-                <tr><td>Faculty</td><td>The person an <i>Individual</i> rule is about. Leave it blank for the other two types.</td></tr>
+                    <i>Individual</i>: it is about the TC that the person named in the Faculty column teaches in the group.
+                    <i>Preps</i>: it is about how many different courses of the group that person teaches
+                    (two sections of one course count once).</td></tr>
+                <tr><td>Faculty</td><td>The person an <i>Individual</i> or <i>Preps</i> rule is about. Leave it blank for the other two types.</td></tr>
                 <tr><td>Courses</td><td>The courses in the group, separated by semicolons.</td></tr>
                 <tr><td>Operator</td><td><i>at most</i>, <i>at least</i>, or <i>exactly</i>.</td></tr>
-                <tr><td>Limit</td><td>A number of TC.</td></tr>
+                <tr><td>Limit</td><td>A number of TC. For a <i>Preps</i> rule, a number of courses.</td></tr>
             </table>
-            <p>Three examples:</p>
+            <p>Four examples:</p>
             <table>
                 <tr><th>Type</th><th>Faculty</th><th>Courses</th><th>Operator</th><th>Limit</th><th>Meaning</th></tr>
                 <tr><td>Offering</td><td></td><td>Fall - ABCD 3000; Spring - ABCD 3000</td><td>exactly</td><td>1</td>
@@ -159,6 +161,8 @@
                     <td>Nobody teaches more than 1 TC of it in the year.</td></tr>
                 <tr><td>Individual</td><td>LASTNAME, FIRSTNAME</td><td>Fall - ABCD 4900; Spring - ABCD 4900</td><td>at most</td><td>1</td>
                     <td>This person teaches no more than 1 TC of it in the year. Others may teach more.</td></tr>
+                <tr><td>Preps</td><td>LASTNAME, FIRSTNAME</td><td>Fall - ABCD 2000; Fall - ABCD 3000</td><td>at most</td><td>1</td>
+                    <td>This person teaches only one of these courses in the fall, but may take several sections of it.</td></tr>
             </table>
         </section>
 

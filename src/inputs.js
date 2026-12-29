@@ -21,7 +21,11 @@
 //                                                        Type "Offering": total TC offered in the group, e.g. == 1
 //                                                        Type "Teaching": TC any one person teaches in the group
 //                                                        Type "Individual": TC the person named in Faculty teaches
-//                                                        in the group. Faculty is blank for the other two types.
+//                                                        in the group.
+//                                                        Type "Preps": how many different courses of the group the
+//                                                        person named in Faculty teaches (two sections of one
+//                                                        course count once). Limit is then a number of courses.
+//                                                        Faculty is blank for Offering and Teaching.
 //                                                        Courses: names separated by ";"
 //                                                        Operator: "at most", "at least", or "exactly"
 //   assignments  Course, Faculty, Sections, Lock         (optional table: a previous result, as downloaded.
@@ -188,10 +192,11 @@ export function buildData(tables) {
             operator: OPERATORS[text(row, "operator").toLowerCase()],
             limit: number(row, "limit", "limits"),
         };
-        if (!["offering", "teaching", "individual"].includes(limit.type)) throw new Error(`limits: Type must be Offering, Teaching, or Individual, not "${text(row, "type")}"`);
-        // Only an Individual limit is about one person. A name on another type would be silently ignored, so refuse it.
-        if (limit.type === "individual" && !facultyByName.has(limit.faculty)) throw new Error(`limits: unknown faculty "${limit.faculty}" for an Individual limit`);
-        if (limit.type !== "individual" && limit.faculty) throw new Error(`limits: only an Individual limit names a faculty member ("${limit.faculty}")`);
+        if (!["offering", "teaching", "individual", "preps"].includes(limit.type)) throw new Error(`limits: Type must be Offering, Teaching, Individual, or Preps, not "${text(row, "type")}"`);
+        // Only an Individual or Preps limit is about one person. A name on another type would be silently ignored, so refuse it.
+        const named = { individual: "an Individual", preps: "a Preps" }[limit.type];
+        if (named && !facultyByName.has(limit.faculty)) throw new Error(`limits: unknown faculty "${limit.faculty}" for ${named} limit`);
+        if (!named && limit.faculty) throw new Error(`limits: only an Individual or Preps limit names a faculty member ("${limit.faculty}")`);
         if (!limit.operator) throw new Error(`limits: Operator must be "at most", "at least", or "exactly", not "${text(row, "operator")}"`);
         for (const name of limit.courses) if (!courseNames.has(name)) throw new Error(`limits: unknown course "${name}"`);
         return limit;

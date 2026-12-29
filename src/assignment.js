@@ -9,8 +9,8 @@
 //   courses: [{ name, minTC, maxTC, tcPerSection, maxTCPerFaculty, semesters: ["Fall", "Spring"] }]
 //   forced:  [{ faculty, course, sections }]
 //   banned:  [{ faculty, course }]
-//   limits:  [{ type: "offering" | "teaching" | "individual", faculty, courses: [name], operator, limit }]
-//                                                      faculty: who an individual limit is about ("" otherwise)
+//   limits:  [{ type: "offering" | "teaching" | "individual" | "preps", faculty, courses: [name], operator, limit }]
+//                                                      faculty: who an individual or preps limit is about ("" otherwise)
 //   locked:  [{ faculty, course, sections }]     faculty "" means the course is left untaught
 //
 // Constraints and objectives are small objects, as in satisfaculty:
@@ -179,6 +179,24 @@ export const IndividualLimit = (faculty, courses, operator, limit) => ({
     },
 });
 
+// How many different courses of a group one named person teaches (their preps): two sections of one course
+// count once. For each course c of the group, teaches[c] is 1 if the person has a section of it and 0 if not:
+//   teaches[c] <= y[f][c] <= (most sections one person can take) * teaches[c]
+export const PrepsLimit = (faculty, courses, operator, limit) => ({
+    name: `${faculty} teaches ${operator} ${limit} of the courses ${courses.join(", ")}`,
+    apply(m) {
+        const f = m.faculty(faculty);
+        const teaches = courses.map((name) => {
+            const y = m.y[f][m.course(name)];
+            const t = m.problem.addInteger(`${faculty} teaches ${name}`, 0, 1);
+            m.problem.addConstraint(`${faculty} teaches ${name}: only with a section`, [[t, 1], [y, -1]], -Infinity, 0);
+            m.problem.addConstraint(`${faculty} teaches ${name}: no section without it`, [[y, 1], [t, -m.problem.vars[y].hi]], -Infinity, 0);
+            return [t, 1];
+        });
+        m.problem.addConstraint(this.name, teaches, ...bounds(operator, limit));
+    },
+});
+
 // The limits listed in the input spreadsheet.
 export const Limits = () => ({
     name: "Limits on groups of courses",
@@ -187,6 +205,7 @@ export const Limits = () => ({
             if (type === "offering") OfferingLimit(courses, operator, limit).apply(m);
             if (type === "teaching") TeachingLimit(courses, operator, limit).apply(m);
             if (type === "individual") IndividualLimit(faculty, courses, operator, limit).apply(m);
+            if (type === "preps") PrepsLimit(faculty, courses, operator, limit).apply(m);
         }
     },
 });

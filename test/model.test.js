@@ -194,6 +194,22 @@ test("an individual limit caps what one named person teaches across a group", ()
     assert.equal(sections(solve(inputs("Bob")), "Ann"), 2);
 });
 
+test("a preps limit caps how many different courses one named person teaches, not how many sections", () => {
+    // Ann ranks S and T first and would take one section of each. Limited to one prep, she takes both sections
+    // of one of them, and Bob takes both sections of the other.
+    const inputs = (limits) => ({
+        faculty: [person("Ann", 2, { preferences: { "Fall S": 1, "Fall T": 1 } }), person("Bob", 2, { preferences: { "Fall S": 2, "Fall T": 2 } })],
+        courses: [course("Fall S", 2), course("Fall T", 2)],
+        limits,
+    });
+    const sections = (r, name) => ["Fall S", "Fall T"].map((c) => r.rows.find((row) => row.faculty === name && row.course === c)?.sections ?? 0).sort();
+    const r = solve(inputs([{ type: "preps", faculty: "Ann", courses: ["Fall S", "Fall T"], operator: "<=", limit: 1 }]));
+    assert.deepEqual([sections(r, "Ann"), sections(r, "Bob")], [[0, 2], [0, 2]]);
+    assert.equal(r.value(LOAD), 0);
+    // At least two preps: she takes one section of each.
+    assert.deepEqual(sections(solve(inputs([{ type: "preps", faculty: "Ann", courses: ["Fall S", "Fall T"], operator: ">=", limit: 2 }])), "Ann"), [1, 1]);
+});
+
 test("a course is split into sections, with a cap on what one person takes", () => {
     // 3 sections of 1 TC; nobody may take more than 2 TC of it.
     const r = solve({ faculty: [person("Ann", 3), person("Bob", 0)], courses: [course("Fall A", 3, { maxTCPerFaculty: 2 })] });

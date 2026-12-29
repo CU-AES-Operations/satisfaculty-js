@@ -88,7 +88,14 @@ test("an individual limit names the person it is about", () => {
     assert.deepEqual(buildData(limit()).data.limits, [{ type: "individual", faculty: "Ann", courses: ["Fall A"], operator: "<=", limit: 1 }]);
     assert.throws(() => buildData(limit({ faculty: "" })), /unknown faculty "" for an Individual limit/);
     assert.throws(() => buildData(limit({ faculty: "Zed" })), /unknown faculty "Zed" for an Individual limit/);
-    assert.throws(() => buildData(limit({ type: "Teaching" })), /only an Individual limit names a faculty member \("Ann"\)/);
+    assert.throws(() => buildData(limit({ type: "Teaching" })), /only an Individual or Preps limit names a faculty member \("Ann"\)/);
+});
+
+test("a preps limit names the person it is about", () => {
+    const limit = (more) => tables({ limits: [{ type: "Preps", faculty: "Ann", courses: "Fall A; Spring B", operator: "at most", limit: 1, ...more }] });
+    assert.deepEqual(buildData(limit()).data.limits, [{ type: "preps", faculty: "Ann", courses: ["Fall A", "Spring B"], operator: "<=", limit: 1 }]);
+    assert.throws(() => buildData(limit({ faculty: "" })), /unknown faculty "" for a Preps limit/);
+    assert.throws(() => buildData(limit({ type: "Prep" })), /Type must be Offering, Teaching, Individual, or Preps, not "Prep"/);
 });
 
 test("problems that make the inputs unusable are errors", () => {
